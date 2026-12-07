@@ -288,12 +288,17 @@ async function deleteSound(req, res) {
 async function addSound(req, res) {
   const { category, display_name, contexts, credit } = req.body;
   const accessToken = req.cookies.accessToken;
-  const file = req.files['file'][0];
-  const imageFile = req.files['imageFile'] ? req.files['imageFile'][0] : null;
 
   if (!accessToken) {
     return res.status(400).json({ error: 'Missing ID token or updated playlist.' });
   }
+
+  if (!req.files || !req.files['file'] || req.files['file'].length === 0) {
+    return res.status(400).json({ error: 'No audio file provided.' });
+  }
+
+  const file = req.files['file'][0];
+  const imageFile = req.files['imageFile'] ? req.files['imageFile'][0] : null;
 
   try {
     const payload = await verifyjwt(accessToken);
@@ -608,6 +613,19 @@ async function updateUserSound(req, res) {
   if (!userId || !soundsType || !filename) {
     res.status(400).send('Invalid data');
     return;
+  }
+
+  // Verify the authenticated user matches the requested userId (or is admin)
+  const accessToken = req.cookies.accessToken;
+  if (accessToken) {
+    try {
+      const payload = await verifyjwt(accessToken);
+      if (payload.userId !== userId && !payload.isAdmin) {
+        return res.status(403).json({ error: "Not authorized to modify another user's sounds." });
+      }
+    } catch (_) {
+      return res.status(401).json({ error: 'Invalid or expired token.' });
+    }
   }
 
   try {
@@ -1057,6 +1075,19 @@ async function updateUserSoundsBatch(req, res) {
 
   if (!userId || !soundsType || !Array.isArray(changes) || changes.length === 0) {
     return res.status(400).json({ error: 'Invalid request data' });
+  }
+
+  // Verify the authenticated user matches the requested userId (or is admin)
+  const accessToken = req.cookies.accessToken;
+  if (accessToken) {
+    try {
+      const payload = await verifyjwt(accessToken);
+      if (payload.userId !== userId && !payload.isAdmin) {
+        return res.status(403).json({ error: "Not authorized to modify another user's sounds." });
+      }
+    } catch (_) {
+      return res.status(401).json({ error: 'Invalid or expired token.' });
+    }
   }
 
   let soundTypeStr;

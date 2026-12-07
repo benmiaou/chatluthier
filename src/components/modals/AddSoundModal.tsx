@@ -30,15 +30,26 @@ export function AddSoundModal({ opened, onClose, onAdded }: AddSoundModalProps):
     formData.append('contexts', JSON.stringify([]));
 
     try {
-      await fetch('/add-sound', { method: 'POST', body: formData, credentials: 'include' });
+      const response = await fetch('/add-sound', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new Error(errorData.error || `HTTP ${response.status}`);
+      }
       notifications.show({ message: 'Sound added successfully', color: 'teal' });
       setDisplayName('');
       setCredit('');
       setFile(null);
       onAdded();
       onClose();
-    } catch {
-      notifications.show({ message: 'Failed to upload sound', color: 'red' });
+    } catch (error: unknown) {
+      notifications.show({
+        message: `Failed to upload sound: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'red',
+      });
     } finally {
       setLoading(false);
     }

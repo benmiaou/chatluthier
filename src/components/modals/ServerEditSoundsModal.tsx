@@ -29,6 +29,7 @@ interface ServerEditSoundsModalProps {
   readonly opened: boolean;
   readonly onClose: () => void;
   readonly onAddSound?: () => void;
+  readonly userId?: string | null;
 }
 
 export function ServerEditSoundsModal({
@@ -475,7 +476,8 @@ export function ServerEditSoundsModal({
             disabled={
               Object.keys(edits).length === 0 &&
               Object.keys(contextEdits).length === 0 &&
-              Object.keys(creditEdits).length === 0
+              Object.keys(creditEdits).length === 0 &&
+              Object.keys(imageFileEdits).length === 0
             }
           >
             Save Changes

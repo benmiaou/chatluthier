@@ -133,7 +133,7 @@ export function useEditSoundsBase({
 
     const url = buildFetchUrl(selectedCategory);
 
-    fetch(url)
+    fetch(url, { credentials: 'include' })
       .then((r) => {
         if (!r.ok) {
           throw new Error(`HTTP error! status: ${r.status}`);

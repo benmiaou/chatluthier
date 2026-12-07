@@ -102,4 +102,9 @@ logger.wrapDatabaseMethods = function (db) {
   return db;
 };
 
+// Access log method (used by auth controller for audit logging)
+logger.access = function (userId, action, meta = {}) {
+  logger.info(`ACCESS: ${action}`, { userId, ...meta, type: 'access' });
+};
+
 module.exports = logger;
