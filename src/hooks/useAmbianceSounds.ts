@@ -37,10 +37,14 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/ambianceSounds').then((r) => r.json());
+      const main: Sound[] = await fetch('/ambianceSounds', { credentials: 'include' }).then((r) =>
+        r.json()
+      );
       let userSounds: Sound[] = [];
       if (userId) {
-        userSounds = await fetch(`/ambianceSounds?userId=${userId}`).then((r) => r.json());
+        userSounds = await fetch(`/ambianceSounds?userId=${userId}`, {
+          credentials: 'include',
+        }).then((r) => r.json());
       }
       const merged = main.map((s) => {
         const u = userSounds.find((us) => us.filename === s.filename);
@@ -162,7 +166,9 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       return;
     }
     try {
-      const data = await fetch(`/load-presets?userId=${userId}`).then((r) => r.json());
+      const data = await fetch(`/load-presets?userId=${userId}`, {
+        credentials: 'include',
+      }).then((r) => r.json());
       setPresets(data?.presets ?? {});
     } catch {
       /* ignore */

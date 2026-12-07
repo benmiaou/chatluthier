@@ -31,3 +31,17 @@ if (typeof globalThis.fetch === 'undefined') {
   // Wrap existing fetch so tests can spy on it
   globalThis.fetch = jest.fn(globalThis.fetch);
 }
+
+// Polyfill window.matchMedia (not implemented in jsdom)
+if (typeof globalThis.window !== 'undefined' && !globalThis.window.matchMedia) {
+  globalThis.window.matchMedia = (query) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  });
+}

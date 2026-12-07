@@ -30,7 +30,7 @@ export function ReviewRequestsModal({
   const fetchRequests = useCallback(async () => {
     setLoading(() => true);
     try {
-      const response = await fetch('/get-requests');
+      const response = await fetch('/get-requests', { credentials: 'include' });
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }

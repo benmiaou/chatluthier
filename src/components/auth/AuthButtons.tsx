@@ -144,6 +144,8 @@ export function AuthButtons(): React.ReactElement {
           headers: { 'Content-Type': 'application/json' },
 
           body: JSON.stringify({ pseudo: pseudoToCheck }),
+
+          credentials: 'include',
         });
 
         if (response.ok) {

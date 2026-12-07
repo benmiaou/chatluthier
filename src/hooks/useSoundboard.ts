@@ -23,10 +23,14 @@ export function useSoundboard(userId: string | null): {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/soundboard').then((r) => r.json());
+      const main: Sound[] = await fetch('/soundboard', { credentials: 'include' }).then((r) =>
+        r.json()
+      );
       let userSounds: Sound[] = [];
       if (userId) {
-        userSounds = await fetch(`/soundboard?userId=${userId}`).then((r) => r.json());
+        userSounds = await fetch(`/soundboard?userId=${userId}`, {
+          credentials: 'include',
+        }).then((r) => r.json());
       }
       const merged = main.map((s) => {
         const u = userSounds.find((us) => us.filename === s.filename);

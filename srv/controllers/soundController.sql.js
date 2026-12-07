@@ -616,17 +616,8 @@ async function updateUserSound(req, res) {
   }
 
   // Verify the authenticated user matches the requested userId (or is admin)
-  const accessToken = req.cookies.accessToken;
-  if (accessToken) {
-    try {
-      const payload = await verifyjwt(accessToken);
-      if (payload.userId !== userId && !payload.isAdmin) {
-        return res.status(403).json({ error: "Not authorized to modify another user's sounds." });
-      }
-    } catch (_) {
-      return res.status(401).json({ error: 'Invalid or expired token.' });
-    }
-  }
+  const access = await verifyUserAccess(req, userId);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
 
   try {
     const categoryId = config.soundCategories[soundsType];
@@ -705,12 +696,30 @@ async function updateUserSound(req, res) {
   }
 }
 
+// Helper: verify authenticated user matches userId (or is admin)
+async function verifyUserAccess(req, userId) {
+  const accessToken = req.cookies.accessToken;
+  if (!accessToken) return { ok: true }; // no token = skip check (backward compat for public endpoints)
+  try {
+    const payload = await verifyjwt(accessToken);
+    if (payload.userId !== userId && !payload.isAdmin) {
+      return { ok: false, status: 403, error: "Not authorized to modify another user's data." };
+    }
+    return { ok: true, payload };
+  } catch (_) {
+    return { ok: false, status: 401, error: 'Invalid or expired token.' };
+  }
+}
+
 async function savePreset(req, res) {
   const { userId, presetName, presetData } = req.body;
 
   if (!userId || !presetName || !presetData) {
     return res.status(400).send('Invalid data');
   }
+
+  const access = await verifyUserAccess(req, userId);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
 
   try {
     await db.beginTransaction();
@@ -758,6 +767,9 @@ async function loadPresets(req, res) {
     return res.status(400).send('User ID is required');
   }
 
+  const access = await verifyUserAccess(req, userId);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
+
   try {
     // Get all presets for the user
     const presets = await db.query(
@@ -792,6 +804,9 @@ async function getSoundOrderV2(req, res) {
   if (!userId || !soundType) {
     return res.status(400).send('User ID and sound type are required');
   }
+
+  const access = await verifyUserAccess(req, userId);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
 
   try {
     const categoryId = config.soundCategories[soundType];
@@ -857,6 +872,9 @@ async function saveSoundOrderV2(req, res) {
       console.log('Missing or invalid required parameters');
       return res.status(400).send('User ID, sound type (string), and order (array) are required');
     }
+
+    const access = await verifyUserAccess(req, userId);
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
 
     // Validate order array contents
     if (order.some((item) => typeof item !== 'string')) {
@@ -928,6 +946,33 @@ async function saveSoundOrderV2(req, res) {
   } catch (error) {
     console.error('Error in saveSoundOrder:', error);
     res.status(500).send(`Internal server error: ${error.message}`);
+  }
+}
+
+async function deletePreset(req, res) {
+  const { userId, presetName } = req.body;
+
+  if (!userId || !presetName) {
+    return res.status(400).json({ error: 'User ID and preset name are required' });
+  }
+
+  const access = await verifyUserAccess(req, userId);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+  try {
+    const result = await db.execute(
+      'DELETE FROM user_presets WHERE user_id = ? AND preset_name = ?',
+      [userId, presetName]
+    );
+
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Preset not found' });
+    }
+
+    res.json({ success: true, message: 'Preset deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting preset:', error);
+    res.status(500).json({ error: 'Failed to delete preset' });
   }
 }
 
@@ -1062,6 +1107,7 @@ module.exports = {
   updateUserSound,
   savePreset,
   loadPresets,
+  deletePreset,
   getSoundOrderV2,
   saveSoundOrderV2,
   addSound,
@@ -1078,17 +1124,8 @@ async function updateUserSoundsBatch(req, res) {
   }
 
   // Verify the authenticated user matches the requested userId (or is admin)
-  const accessToken = req.cookies.accessToken;
-  if (accessToken) {
-    try {
-      const payload = await verifyjwt(accessToken);
-      if (payload.userId !== userId && !payload.isAdmin) {
-        return res.status(403).json({ error: "Not authorized to modify another user's sounds." });
-      }
-    } catch (_) {
-      return res.status(401).json({ error: 'Invalid or expired token.' });
-    }
-  }
+  const access = await verifyUserAccess(req, userId);
+  if (!access.ok) return res.status(access.status).json({ error: access.error });
 
   let soundTypeStr;
   switch (soundsType) {

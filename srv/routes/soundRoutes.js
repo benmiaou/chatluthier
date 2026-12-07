@@ -6,6 +6,7 @@ const {
   updateUserSound,
   savePreset,
   loadPresets,
+  deletePreset,
   getSoundOrderV2,
   saveSoundOrderV2,
   addSound,
@@ -56,6 +57,7 @@ router.get('/soundboard', async (req, res) => {
 
 router.post('/save-preset', savePreset);
 router.get('/load-presets', loadPresets);
+router.post('/delete-preset', deletePreset);
 router.get('/get-sound-order', getSoundOrderV2);
 router.post('/save-sound-order', saveSoundOrderV2);
 router.post('/delete-sound', deleteSound);

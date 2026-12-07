@@ -29,7 +29,7 @@ export function ContextSelector({
       try {
         setLoading(true);
         const url = safeCategory ? `/contexts?category=${safeCategory}` : '/contexts';
-        const response = await fetch(url);
+        const response = await fetch(url, { credentials: 'include' });
         if (response.ok) {
           const data = await response.json();
           setServerContexts(data.serverContexts || []);

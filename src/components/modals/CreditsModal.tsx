@@ -44,11 +44,11 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
     const fetchAll = async () => {
       try {
         const [bg, amb, sb] = await Promise.all([
-          fetch('/backgroundMusic').then((r) => r.json()),
+          fetch('/backgroundMusic', { credentials: 'include' }).then((r) => r.json()),
 
-          fetch('/ambianceSounds').then((r) => r.json()),
+          fetch('/ambianceSounds', { credentials: 'include' }).then((r) => r.json()),
 
-          fetch('/soundboard').then((r) => r.json()),
+          fetch('/soundboard', { credentials: 'include' }).then((r) => r.json()),
         ]);
 
         const toEntry = (s: SoundEntry, cat: string): CreditEntry | null => {

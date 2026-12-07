@@ -81,10 +81,14 @@ export function useBackgroundMusic(
   // Load sounds
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/backgroundMusic').then((r) => r.json());
+      const main: Sound[] = await fetch('/backgroundMusic', { credentials: 'include' }).then((r) =>
+        r.json()
+      );
       let userSounds: Sound[] = [];
       if (userId) {
-        userSounds = await fetch(`/backgroundMusic?userId=${userId}`).then((r) => r.json());
+        userSounds = await fetch(`/backgroundMusic?userId=${userId}`, {
+          credentials: 'include',
+        }).then((r) => r.json());
       }
 
       const merged = main
