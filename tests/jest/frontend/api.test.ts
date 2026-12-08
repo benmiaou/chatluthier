@@ -309,4 +309,29 @@ describe('api service', () => {
       await expect(api.apiFetch('/ping')).resolves.toBeNull();
     });
   });
+
+  describe('missing status fallback', () => {
+    it('apiFetch falls back to status 500 when res.status is undefined', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: undefined,
+        text: async () => 'boom',
+      });
+      const err = await api.apiFetch('/test').catch((e: unknown) => e);
+      expect(String(err)).toContain('API /test failed (500): boom');
+      expect(err).toMatchObject({ status: 500 });
+    });
+
+    it('apiUpload falls back to status 500 when res.status is undefined', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: false,
+        status: undefined,
+        text: async () => 'too large',
+      });
+      const fd = new FormData();
+      await expect(api.apiUpload('/upload', fd)).rejects.toThrow(
+        'API /upload failed (500): too large'
+      );
+    });
+  });
 });

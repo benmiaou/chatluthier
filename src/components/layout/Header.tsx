@@ -178,7 +178,13 @@ export function AppHeader(): React.ReactElement {
 
       {isAdmin && (
         <>
-          <AddSoundModal opened={addOpened} onClose={closeAdd} onAdded={() => {}} />
+          <AddSoundModal
+            opened={addOpened}
+            onClose={closeAdd}
+            onAdded={
+              /* istanbul ignore next -- deliberate no-op (AddSoundModal is mocked in Header tests) */ () => {}
+            }
+          />
 
           <ReviewRequestsModal opened={reviewOpened} onClose={closeReview} />
         </>

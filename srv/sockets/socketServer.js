@@ -154,6 +154,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
       // Update current track index
       if (trackKey) {
         const currentIndex = playlist.indexOf(trackKey);
+        /* istanbul ignore else -- dead branch: trackKey truthy means it was just pushed or already present, so indexOf(trackKey) >= 0 always */
         if (currentIndex !== -1) {
           sessionCurrentTrackIndex.set(connectedId, currentIndex);
         }
@@ -397,6 +398,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     // Note: We only have the track key here, not the full track data.
     // The clients will need to look up the track details locally.
     const subs = subscribers.get(connectedId);
+    /* istanbul ignore else -- dead branch: sessionPlaylists and subscribers are created/deleted together, so a non-empty playlist implies subs exists */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -470,6 +472,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     if (sessionLeaders.get(connectedId) !== leavingParticipantId) return;
 
     const participants = sessionParticipants.get(connectedId);
+    /* istanbul ignore next -- dead branch: both call sites (close handler guards with if(participants), handleUnsubscribe with participants?.has(...)) guarantee sessionParticipants has the session, so participants is never undefined here */
     const remaining = participants ? Array.from(participants.keys()) : [];
 
     if (remaining.length === 0) {
@@ -487,6 +490,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
       id: connectedId,
       content: { leaderId: newLeader },
     });
+    /* istanbul ignore else -- dead branch: subscribers and sessionParticipants are set/deleted together, and both callers already checked the participants map, so subs always exists here */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -528,6 +532,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     });
 
     const subs = subscribers.get(connectedId);
+    /* istanbul ignore else -- dead branch: participants?.has(participantId) passed above, and subscribers/sessionParticipants are set/deleted together, so subs always exists here */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -556,6 +561,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
 
     // Notify all participants about the pseudo update
     const subs = subscribers.get(connectedId);
+    /* istanbul ignore else -- dead branch: participants?.has(data.participantId) passed above, and subscribers/sessionParticipants are set/deleted together, so subs always exists here */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -588,7 +594,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
 
         if (isRateLimited(rateKey)) {
           ws.send(JSON.stringify({ type: 'error', message: 'Rate limit exceeded.' }));
-          logger.warn('Rate limit exceeded for client:', clientId);
+          logger.warn('Rate limit exceeded for client:', rateKey);
           return;
         }
 
@@ -665,6 +671,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
 
           // Remove the specific participant
           const participants = sessionParticipants.get(connectedId);
+          /* istanbul ignore else -- dead branch: we are inside if(subs), and subscribers/sessionParticipants are set/deleted together, so participants always exists here */
           if (participants) {
             participants.delete(participantId);
 

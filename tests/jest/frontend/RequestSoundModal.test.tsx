@@ -27,7 +27,11 @@ jest.mock('@mantine/core', () => {
       onChange: (v: string | null) => void;
       data: { value: string; label: string }[];
     }) => (
-      <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+      <select
+        aria-label={label}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
+      >
         {data.map((d) => (
           <option key={d.value} value={d.value}>
             {d.label}
@@ -105,5 +109,77 @@ describe('RequestSoundModal', () => {
     expect(
       (globalThis.fetch as jest.Mock).mock.calls.filter((c) => c[0] === '/request-sound')
     ).toHaveLength(0);
+  });
+
+  it('shows "Sound name is required" when only the URL is filled', async () => {
+    const { notifications } = await import('@mantine/notifications');
+    renderModal();
+    fireEvent.change(screen.getByRole('textbox', { name: /Sound URL/ }), {
+      target: { value: 'https://example.com/t.mp3' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Sound name is required', color: 'red' })
+    );
+    expect(
+      (globalThis.fetch as jest.Mock).mock.calls.filter((c) => c[0] === '/request-sound')
+    ).toHaveLength(0);
+  });
+
+  it('shows "Sound URL is required" when only the name is filled', async () => {
+    const { notifications } = await import('@mantine/notifications');
+    renderModal();
+    fireEvent.change(screen.getByRole('textbox', { name: /Sound name/ }), {
+      target: { value: 'Thunder' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Sound URL is required', color: 'red' })
+    );
+    expect(
+      (globalThis.fetch as jest.Mock).mock.calls.filter((c) => c[0] === '/request-sound')
+    ).toHaveLength(0);
+  });
+
+  it('shows a failure notification when the submit request fails', async () => {
+    const { notifications } = await import('@mantine/notifications');
+    (globalThis.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => 'boom',
+    });
+    renderModal();
+    fillForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    await waitFor(() =>
+      expect(notifications.show).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Failed to submit request', color: 'red' })
+      )
+    );
+  });
+});
+
+describe('RequestSoundModal — branch fallbacks', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (globalThis.fetch as jest.Mock).mockReset().mockResolvedValue({
+      ok: true,
+      json: async () => ({ serverContexts: [], userContexts: [] }),
+    });
+  });
+
+  it('clearing the category select falls back to soundboard (null -> default)', async () => {
+    (globalThis.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({}) });
+    renderModal();
+    fillForm();
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: 'ambiance' } });
+    // simulate Mantine calling onChange(null) (e.g. cleared value)
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    const [, init] = (globalThis.fetch as jest.Mock).mock.calls.find(
+      (c) => c[0] === '/request-sound'
+    ) as [string, RequestInit];
+    expect(JSON.parse(init.body as string).category).toBe('soundboard');
   });
 });

@@ -159,18 +159,7 @@ export function SessionManager(): React.JSX.Element {
 
         <Box px="xs">
           {!sessionId && statusMessage && (
-            <Text
-              size="xs"
-              c={
-                /* Extract nested ternary to improve readability */
-                (() => {
-                  if (statusMessage.toLowerCase().includes('error')) {
-                    return 'red';
-                  }
-                  return sessionId ? 'teal' : 'orange';
-                })()
-              }
-            >
+            <Text size="xs" c={statusMessage.toLowerCase().includes('error') ? 'red' : 'orange'}>
               {statusMessage}
             </Text>
           )}

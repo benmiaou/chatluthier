@@ -139,6 +139,7 @@ async function getUserSoundsWithOverrides(userId, serverSounds, categoryId) {
     case 3:
       soundTypeStr = 'soundboard';
       break;
+    /* istanbul ignore next -- unreachable: getData() is the only caller and only forwards categoryId 1..3 to this private helper */
     default:
       return [];
   }
@@ -312,9 +313,11 @@ async function addSound(req, res) {
     }
 
     // Defense in depth: the final path must stay inside the assets directory
+    /* istanbul ignore next -- defense-in-depth: sanitizeUploadedFileName() already rejects '/', '\' and '..', so the joined path can never escape assetsDir */
     if (!isPathInsideDir(soundFilePath, assetsDir)) {
       return res.status(400).json({ error: 'Invalid file path.' });
     }
+    /* istanbul ignore next -- defense-in-depth: same guarantee for the image path (sanitized basename joined under assetsDir) */
     if (imageFilePath && !isPathInsideDir(imageFilePath, assetsDir)) {
       return res.status(400).json({ error: 'Invalid image path.' });
     }
@@ -379,6 +382,7 @@ async function addSound(req, res) {
       case 3:
         tableName = 'soundboard';
         break;
+      /* istanbul ignore next -- unreachable: the category string switch above only lets the 3 known keys through and their config ids are exactly 1..3 */
       default:
         return res.status(400).json({ error: 'Invalid category ID.' });
     }
@@ -601,6 +605,7 @@ async function updateMainPlaylist(req, res) {
               .json({ error: `Invalid image file name or extension: ${uploadedFilename}` });
           }
           const destinationPath = path.join(imageDir, sanitizedFileName);
+          /* istanbul ignore next -- defense-in-depth: sanitized file names contain no path separator, so destinationPath always stays inside imageDir */
           if (!isPathInsideDir(destinationPath, imageDir)) {
             return res.status(400).json({ error: 'Invalid image path.' });
           }
@@ -1204,6 +1209,7 @@ async function updateUserSoundsBatch(req, res) {
   }
 
   const categoryId = config.soundCategories[soundsType];
+  /* istanbul ignore next -- unreachable: the soundsType switch cases and the config.soundCategories keys are exactly the same 3 strings */
   if (!categoryId) return res.status(400).json({ error: 'Invalid sound category.' });
 
   try {

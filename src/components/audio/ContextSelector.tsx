@@ -27,18 +27,13 @@ export function ContextSelector({
 
   useEffect(() => {
     const fetchContexts = async () => {
+      setLoading(true);
       try {
-        setLoading(true);
         const url = safeCategory ? `/contexts?category=${safeCategory}` : '/contexts';
-        try {
-          const data = await apiFetch<{ serverContexts?: string[]; userContexts?: string[] }>(url);
-          setServerContexts(data.serverContexts || []);
-          setUserContexts(data.userContexts || []);
-        } catch {
-          setServerContexts([]);
-          setUserContexts([]);
-        }
-      } catch (_) {
+        const data = await apiFetch<{ serverContexts?: string[]; userContexts?: string[] }>(url);
+        setServerContexts(data.serverContexts || []);
+        setUserContexts(data.userContexts || []);
+      } catch {
         setServerContexts([]);
         setUserContexts([]);
       } finally {

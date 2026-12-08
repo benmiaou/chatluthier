@@ -87,7 +87,19 @@ describe('CreditsModal', () => {
         ]);
       }
       if (path === '/ambianceSounds') {
-        return Promise.resolve([{ display_name: 'Rain', credit: 'Bob' }]);
+        return Promise.resolve([
+          { display_name: 'Rain', credit: 'Bob', creditUrl: 'https://rain.example.com/bob' },
+          { credit: 'Mystery' },
+        ]);
+      }
+      if (path === '/soundboard') {
+        return Promise.resolve([
+          {
+            filename: 'sword.mp3',
+            credit: 'Foe <i>clank</i>',
+            creditUrl: 'https://sword.example.com',
+          },
+        ]);
       }
       return Promise.resolve([]);
     });
@@ -124,10 +136,36 @@ describe('CreditsModal', () => {
   });
 
   it('shows an empty-state message for categories without credits', async () => {
+    mockApiFetch.mockImplementation((path: string) => {
+      if (path === '/soundboard') {
+        return Promise.resolve([]);
+      }
+      return Promise.resolve([]);
+    });
+    renderWithMantine(<CreditsModal opened onClose={jest.fn()} />);
+    await waitFor(() => expect(mockApiFetch).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('tab', { name: /Soundboard/ }));
+    expect(screen.getByText('No soundboard credits to display.')).toBeTruthy();
+  });
+
+  it('shows soundboard credits (filename fallback) with sanitized html and source link on its tab', async () => {
     renderWithMantine(<CreditsModal opened onClose={jest.fn()} />);
     await waitFor(() => expect(screen.getByText('Calm Theme:')).toBeTruthy());
     fireEvent.click(screen.getByRole('tab', { name: /Soundboard/ }));
-    expect(screen.getByText('No soundboard credits to display.')).toBeTruthy();
+    expect(screen.getByText('sword.mp3:')).toBeTruthy();
+    expect(screen.getByText('clank').tagName).toBe('I');
+    const src = screen.getByText('sword.example.com').closest('a');
+    expect(src?.getAttribute('href')).toBe('https://sword.example.com');
+  });
+
+  it('falls back to "Unknown" when a sound has no name at all, and shows ambiance source links', async () => {
+    renderWithMantine(<CreditsModal opened onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Calm Theme:')).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: /Ambiance Sounds/ }));
+    expect(screen.getByText('Rain:')).toBeTruthy();
+    expect(screen.getByText('Unknown:')).toBeTruthy(); // no name/display_name/filename
+    const src = screen.getByText('rain.example.com').closest('a');
+    expect(src?.getAttribute('href')).toBe('https://rain.example.com/bob');
   });
 
   it('stays usable when the API fails', async () => {

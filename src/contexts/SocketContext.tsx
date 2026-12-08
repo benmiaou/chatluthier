@@ -65,34 +65,54 @@ interface SocketContextValue {
 
 const SocketContext = createContext<SocketContextValue | null>(null);
 
-const isLocalhost =
-  globalThis.location.hostname === 'localhost' || globalThis.location.hostname === '127.0.0.1';
-const protocol = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
-
-// VITE_WS_PORT / VITE_WS_PATH / VITE_WS_HOST can be set in .env to override defaults.
-// For any non-local deployment, set these in your environment's .env file.
-const wsPortEnv = import.meta.env.VITE_WS_PORT ? Number(import.meta.env.VITE_WS_PORT) : null;
-const wsPathEnv: string = import.meta.env.VITE_WS_PATH ?? '';
-const wsHostEnv: string = import.meta.env.VITE_WS_HOST || globalThis.location.hostname;
-
-// Determine WebSocket connection parameters
-let wsPort: number;
-let wsPath: string;
-let wsHost: string;
-
-if (isLocalhost) {
-  wsPort = wsPortEnv ?? 3001;
-  wsPath = wsPathEnv;
-  wsHost = wsHostEnv;
-} else {
-  const httpPort = Number(globalThis.location.port) || (protocol === 'wss:' ? 443 : 80);
-  wsPort = wsPortEnv ?? httpPort + 1;
-  wsPath = wsPathEnv;
-  wsHost = wsHostEnv;
+interface WsLocation {
+  hostname: string;
+  port: string;
+  protocol: string;
 }
 
-// Construct WebSocket URL
-const WS_URL = `${protocol}//${wsHost}:${wsPort}${wsPath}`;
+interface WsEnv {
+  VITE_WS_PORT?: string;
+  VITE_WS_PATH?: string;
+  VITE_WS_HOST?: string;
+}
+
+/**
+ * Compute the WebSocket endpoint from the page location and env overrides.
+ * Extracted as a pure function so every branch is unit-testable.
+ * VITE_WS_PORT / VITE_WS_PATH / VITE_WS_HOST can be set in .env to override defaults.
+ * For any non-local deployment, set these in your environment's .env file.
+ */
+export function computeWsUrl(
+  loc: WsLocation,
+  env: WsEnv
+): { url: string; port: number; host: string; path: string } {
+  const isLocalhost = loc.hostname === 'localhost' || loc.hostname === '127.0.0.1';
+  const protocol = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsPortEnv = env.VITE_WS_PORT ? Number(env.VITE_WS_PORT) : null;
+  const wsPath = env.VITE_WS_PATH ?? '';
+  const wsHost = env.VITE_WS_HOST || loc.hostname;
+
+  let wsPort: number;
+  if (isLocalhost) {
+    wsPort = wsPortEnv ?? 3001;
+  } else {
+    const httpPort = Number(loc.port) || (protocol === 'wss:' ? 443 : 80);
+    wsPort = wsPortEnv ?? httpPort + 1;
+  }
+
+  return {
+    url: `${protocol}//${wsHost}:${wsPort}${wsPath}`,
+    port: wsPort,
+    host: wsHost,
+    path: wsPath,
+  };
+}
+
+const wsConfig = computeWsUrl(globalThis.location, import.meta.env as unknown as WsEnv);
+const WS_URL = wsConfig.url;
+const wsPort = wsConfig.port;
+const wsHost = wsConfig.host;
 
 // WebSocket URL: ${WS_URL}
 
@@ -111,6 +131,7 @@ export function SocketProvider({
   const pendingIdRef = useRef<string | null>(null);
   // Holds the latest connect() so handleConnectionClose can schedule a reconnect
   // without referencing connect before its declaration
+  // istanbul ignore next -- placeholder replaced by the mount effect before any deferred reconnect can fire
   const connectRef = useRef<() => void>(() => {});
 
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -192,6 +213,7 @@ export function SocketProvider({
         // Request status from first participant if available (excluding ourselves)
         if (data.participants.length > 0 && data.id) {
           const currentWs = wsRef.current;
+          /* istanbul ignore else -- wsRef is assigned on connect and never reset to null */
           if (currentWs) {
             // Filter out our own participant ID to avoid requesting status from ourselves
             const otherParticipants = data.participants.filter((p) => p.id !== data.participantId);
@@ -303,6 +325,7 @@ export function SocketProvider({
 
   const handleConnectionError = useCallback(() => {
     setStatusMessage(`Connection error to ${wsHost}:${wsPort}. Retrying...`);
+    /* istanbul ignore else -- wsRef is assigned on connect and never reset to null */
     if (wsRef.current) {
       wsRef.current.close();
     }

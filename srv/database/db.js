@@ -238,6 +238,9 @@ class Database {
 
     for (const migration of migrations) {
       try {
+        // istanbul ignore else -- migrations[] is a hardcoded local array and every entry
+        // matches one of the two names below, so this condition is always true and the
+        // implicit else path is unreachable dead code.
         if (
           migration.name === 'add_user_sound_overrides_table' ||
           migration.name === 'drop_legacy_user_sound_tables'

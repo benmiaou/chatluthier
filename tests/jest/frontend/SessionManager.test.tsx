@@ -62,6 +62,12 @@ describe('SessionManager', () => {
       expect(screen.queryByRole('button', { name: /Leave Session/ })).toBeNull();
     });
 
+    it('renders an error status message in the disconnected state', () => {
+      setSocket({ connected: false, statusMessage: 'Connection error to server' });
+      renderManager();
+      expect(screen.getByText('Connection error to server')).toBeTruthy();
+    });
+
     it('hides the status message once a session is active', () => {
       setSocket({ sessionId: 'ABC', statusMessage: 'Joined session: ABC' });
       renderManager();
@@ -154,6 +160,31 @@ describe('SessionManager', () => {
       const handler = mockSocket.addMessageHandler.mock.calls[0][0] as (m: WsMessage) => void;
       act(() => handler({ type: 'leaderChange' }));
       expect(mockSocket.send).toHaveBeenCalledWith({ type: 'getLeaderStatus', id: 'SESSION1' });
+    });
+
+    it('shows the singular "participant" label and the "?" avatar fallback for a blank pseudo', () => {
+      setSocket({
+        connected: true,
+        sessionId: 'S1',
+        participants: [{ id: 'p1', pseudo: '', isAnonymous: false }],
+      });
+      renderManager();
+      expect(screen.getByText('1 participant:')).toBeTruthy();
+    });
+
+    it('ignores unrelated message types in the leader handler', () => {
+      renderManager();
+      mockSocket.send.mockClear();
+      const handler = mockSocket.addMessageHandler.mock.calls[0][0] as (m: WsMessage) => void;
+      act(() => handler({ type: 'somethingElse', content: {} }));
+      expect(mockSocket.send).not.toHaveBeenCalled();
+      expect(screen.queryByText('Connected (Leader)')).toBeNull();
+    });
+
+    it('shows the copied state on the invite button after copying', async () => {
+      renderManager();
+      fireEvent.click(screen.getByRole('button', { name: /Copy Invite/ }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Copied!' })).toBeTruthy());
     });
 
     it('unregisters the message handler on unmount', () => {

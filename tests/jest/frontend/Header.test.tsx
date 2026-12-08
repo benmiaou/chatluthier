@@ -7,7 +7,8 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { AppHeader } from '../../../src/components/layout/Header';
 
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
+const mockNavigate = jest.fn();
+jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
 
 let mockAuth: { userId: string | null; isAdmin: boolean } = { userId: 'u1', isAdmin: false };
 jest.mock('../../../src/contexts/AuthContext', () => ({
@@ -45,6 +46,7 @@ function renderHeader() {
 describe('AppHeader', () => {
   beforeEach(() => {
     mockAuth = { userId: 'u1', isAdmin: false };
+    mockNavigate.mockClear();
   });
 
   it('shows user actions (Request Sound, Edit My Sounds) for a logged-in user', () => {
@@ -96,5 +98,28 @@ describe('AppHeader', () => {
     const menu = await openBurgerMenu();
     fireEvent.click(menu.getByText('Edit Server Sounds'));
     expect(await screen.findByText('library-modal-open-admin')).toBeTruthy();
+  });
+
+  it('admin burger menu wires the review requests modal and closes the menu', async () => {
+    mockAuth = { userId: 'admin1', isAdmin: true };
+    renderHeader();
+    const menu = await openBurgerMenu();
+    fireEvent.click(menu.getByText('Review Requests'));
+    expect(await screen.findByText('review-modal-open')).toBeTruthy();
+    // menu closed after the action
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('desktop review button opens the review modal', async () => {
+    mockAuth = { userId: 'admin1', isAdmin: true };
+    renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: 'Review Requests' }));
+    expect(await screen.findByText('review-modal-open')).toBeTruthy();
+  });
+
+  it('clicking the logo navigates to /', () => {
+    renderHeader();
+    fireEvent.click(screen.getByAltText('Le Chat Luthier'));
+    expect(mockNavigate).toHaveBeenCalledWith('/');
   });
 });

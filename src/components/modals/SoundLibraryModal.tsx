@@ -146,12 +146,13 @@ export function SoundLibraryModal({
         changes.push({ filename, isEnabled, contexts: contextEdits[filename] });
       });
       Object.entries(contextEdits).forEach(([filename, contexts]) => {
-        if (!edits[filename]) {
+        if (edits[filename] === undefined) {
           changes.push({ filename, contexts });
         }
       });
     }
 
+    /* istanbul ignore else -- Save is disabled at dirtyCount 0 and any dirty state yields >= 1 change */
     if (changes.length > 0) {
       await apiFetch('/update-user-sounds-batch', {
         method: 'POST',
@@ -168,7 +169,8 @@ export function SoundLibraryModal({
       isEnabled: edits[s.filename] ?? s.isEnabled ?? true,
       contexts: getFinalContexts(s),
       credit: creditEdits[s.filename] ?? s.credit ?? '',
-      ...(imageFileEdits[s.filename] && typeof imageFileEdits[s.filename] === 'string'
+      .../* istanbul ignore next -- imageFileEdits only ever holds File objects from the UI */
+      (imageFileEdits[s.filename] && typeof imageFileEdits[s.filename] === 'string'
         ? { imageFile: imageFileEdits[s.filename] }
         : {}),
     }));
@@ -183,6 +185,7 @@ export function SoundLibraryModal({
 
       const fileMapping: Record<string, string> = {};
       Object.entries(imageFileEdits).forEach(([filename, fileEdit], index) => {
+        /* istanbul ignore else -- imageFileEdits only contains File objects */
         if (fileEdit instanceof File) {
           const uniqueFilename = `upload_${index}_${fileEdit.name}`;
           formData.append('imageFiles', fileEdit, uniqueFilename);

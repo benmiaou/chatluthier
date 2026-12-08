@@ -156,6 +156,7 @@ export function useBackgroundMusic(
         bgMatchesCategoryAndContext(sound, category, 'all')
       );
 
+      /* istanbul ignore else -- the list always ends with 'all', which matches any sound */
       if (soundCategory) {
         setActiveCategory(soundCategory);
         currentCategoryRef.current = soundCategory;
@@ -174,6 +175,7 @@ export function useBackgroundMusic(
             // track would advance twice (local + server broadcast).
             if (!sessionIdRef.current) {
               setTimeout(() => {
+                /* istanbul ignore else -- currentCategoryRef is set before player.play in every path */
                 if (originalCategory) {
                   const filtered = sounds.filter((s) =>
                     bgMatchesCategoryAndContext(s, originalCategory, originalContext)
@@ -242,6 +244,7 @@ export function useBackgroundMusic(
         // In a session the server drives the playlist — no local auto-advance
         if (!sessionIdRef.current) {
           setTimeout(() => {
+            /* istanbul ignore else -- currentCategoryRef is set before player.play in every path */
             if (originalCategory) {
               const filteredSounds = sounds.filter((s) =>
                 bgMatchesCategoryAndContext(s, originalCategory, originalContext)

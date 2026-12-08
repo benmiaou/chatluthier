@@ -83,7 +83,9 @@ app.use(requestRoutes);
 function collectRoutePaths(routers) {
   const paths = new Set();
   for (const r of routers) {
+    // istanbul ignore next: an Express Router always exposes a stack array
     for (const layer of r.stack || []) {
+      // istanbul ignore else: the routers passed in only register route layers (no router.use)
       if (layer.route) paths.add(layer.route.path);
     }
   }

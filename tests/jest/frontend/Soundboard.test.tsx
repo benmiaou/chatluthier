@@ -1,464 +1,361 @@
 /**
- * Soundboard component tests - Expanded Phase 4
- * Tests drag-drop interactions, sound triggering, and user feedback
+ * Soundboard tests — renders the REAL component with the data hooks, socket
+ * context, sound-order hook, CustomCombobox, DraggableSoundButton, Slider and
+ * showCreditToast mocked. Drives it via the captured WS playSoundboardSound
+ * handler, play buttons, the volume slider, the context filter, empty state and
+ * the drag-enabled indicator.
  */
+import React from 'react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import '@testing-library/jest-dom';
 
-// Mock all dependencies
-jest.mock('../../../src/contexts/SocketContext', () => ({
-  useSocket: () => ({
-    emit: jest.fn(),
-    on: jest.fn(),
-    off: jest.fn(),
-  }),
+// Mantine Slider is pointer-driven (no input[type=range]) — replace with a native
+// range input so volume changes can be fired deterministically in jsdom.
+jest.mock('@mantine/core', () => {
+  const actual = jest.requireActual('@mantine/core');
+  return {
+    ...actual,
+    Slider: ({ value, onChange, label }: any) => (
+      <div>
+        <input
+          type="range"
+          aria-label="soundboard-volume"
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        <span data-testid="slider-label">{label ? label(value) : null}</span>
+      </div>
+    ),
+  };
+});
+
+import { MantineProvider } from '@mantine/core';
+import type { Sound } from '../../../src/types/sound';
+
+// ─── Mocked hook state (names must start with "mock") ────────────────────────
+
+const mockThunder: Sound = {
+  id: '1',
+  name: 'Thunder',
+  filename: 'thunder.mp3',
+  category: 'soundboard',
+  credit: 'Thunder by Artist',
+  contexts: ['Storm'],
+};
+const mockBell: Sound = {
+  id: '2',
+  name: 'Bell',
+  filename: 'bell.mp3',
+  category: 'soundboard',
+  contexts: ['Tavern'],
+};
+
+const mockSoundboard = {
+  sounds: [] as Sound[],
+  allSounds: [] as Sound[],
+  volume: 0.5,
+  setVolume: jest.fn(),
+  context: 'All',
+  setContext: jest.fn(),
+  loadSounds: jest.fn(),
+  playSound: jest.fn(),
+  stopAll: jest.fn(),
+};
+
+jest.mock('../../../src/hooks/useSoundboard', () => ({
+  useSoundboard: () => mockSoundboard,
 }));
 
-jest.mock('../../../src/contexts/AuthContext', () => ({
-  useAuth: () => ({
-    user: { userId: 'test', isAdmin: false },
-    isSignedIn: true,
-  }),
+const mockMoveItem = jest.fn();
+const mockHandleDragEnd = jest.fn();
+const mockSoundOrderCalls: any[] = [];
+jest.mock('../../../src/hooks/useSoundOrder', () => ({
+  useSoundOrder: (opts: any) => {
+    mockSoundOrderCalls.push(opts);
+    return {
+      soundOrder: opts.items.map((i: any) => i.filename),
+      orderedItems: opts.items,
+      moveItem: mockMoveItem,
+      handleDragEnd: mockHandleDragEnd,
+      loadSoundOrder: jest.fn(),
+      saveSoundOrder: jest.fn(),
+    };
+  },
+}));
+
+const mockSend = jest.fn();
+const mockAddMessageHandler = jest.fn();
+const mockSocket = {
+  send: mockSend,
+  addMessageHandler: mockAddMessageHandler,
+  sessionId: 'sess-1' as string | null,
+};
+jest.mock('../../../src/contexts/SocketContext', () => ({
+  useSocketContext: () => mockSocket,
+}));
+
+const mockShowCreditToast = jest.fn();
+jest.mock('../../../src/utils/showCreditToast', () => ({
+  showCreditToast: (...args: unknown[]) => mockShowCreditToast(...args),
+  clearCreditToasts: jest.fn(),
+}));
+
+jest.mock('../../../src/components/audio/CustomCombobox', () => ({
+  CustomCombobox: ({ value, onChange, data, placeholder }: any) => (
+    <select
+      aria-label={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value === '__null__' ? null : e.target.value)}
+    >
+      <option value="__null__">(none)</option>
+      {data.map((d: string) => (
+        <option key={d} value={d}>
+          {d}
+        </option>
+      ))}
+    </select>
+  ),
+}));
+
+// Lightweight stand-in for the draggable button (covered in its own test file)
+jest.mock('../../../src/components/audio/DraggableSoundButton', () => ({
+  DraggableSoundButton: ({ sound, onPlay, showDragHandle, isActive }: any) => (
+    <div
+      data-testid={`sound-${sound.filename}`}
+      data-drag-handle={String(showDragHandle)}
+      data-active={String(isActive)}
+    >
+      <button type="button" onClick={() => onPlay(sound.filename ?? '')}>
+        play {sound.name}
+      </button>
+      <button type="button" onClick={() => onPlay('ghost.mp3')}>
+        play ghost
+      </button>
+    </div>
+  ),
 }));
 
 jest.mock('react-dnd', () => ({
-  useDrag: () => [{}, jest.fn()],
+  useDrag: () => [{ isDragging: false }, jest.fn()],
   useDrop: () => [{}, jest.fn()],
   DndProvider: ({ children }: any) => children,
 }));
+jest.mock('react-dnd-html5-backend', () => ({ HTML5Backend: {} }));
 
-jest.mock('react-dnd-html5-backend', () => ({}));
+import { Soundboard } from '../../../src/components/audio/Soundboard';
 
-jest.mock('../../../src/services/api');
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-describe('Soundboard Component', () => {
+function renderSoundboard(userId: string | null = null) {
+  return render(
+    <MantineProvider>
+      <Soundboard userId={userId} />
+    </MantineProvider>
+  );
+}
+
+function wsHandler(): (msg: any) => void {
+  expect(mockAddMessageHandler).toHaveBeenCalled();
+  return mockAddMessageHandler.mock.calls.at(-1)[0];
+}
+
+describe('Soundboard', () => {
   beforeEach(() => {
-    // Mock setup - mocks are used by jest.mock() calls above
+    jest.clearAllMocks();
+    jest.useRealTimers();
+    mockSocket.sessionId = 'sess-1';
+    mockSoundboard.context = 'All';
+    mockSoundboard.volume = 0.5;
+    mockSoundboard.sounds = [mockThunder, mockBell];
+    mockSoundboard.allSounds = [mockThunder, mockBell];
+    mockSoundOrderCalls.length = 0;
   });
 
-  describe('Component Import & Initialization', () => {
-    it('should import without errors', () => {
-      expect(() => {
-        // eslint-disable-next-line
-        require('../../../src/components/audio/Soundboard');
-      }).not.toThrow();
+  describe('rendering', () => {
+    it('renders the title, one button per sound and the empty state when there are none', () => {
+      mockSoundboard.sounds = [];
+      renderSoundboard();
+      expect(screen.getByText('Soundboard')).toBeInTheDocument();
+      expect(screen.getByText('Loading sounds...')).toBeInTheDocument();
     });
 
-    it('should be a valid React component', () => {
-      // eslint-disable-next-line
-      const { Soundboard } = require('../../../src/components/audio/Soundboard');
-      expect(Soundboard).toBeTruthy();
-      expect(typeof Soundboard).toBe('function');
-    });
-  });
-
-  describe('Soundboard Rendering', () => {
-    it('should render soundboard grid', () => {
-      const grid = {
-        rows: 4,
-        cols: 4,
-        totalSlots: 16,
-      };
-
-      expect(grid.totalSlots).toBe(16);
+    it('defaults userId to null when the prop is omitted', () => {
+      const { container } = render(
+        <MantineProvider>
+          <Soundboard />
+        </MantineProvider>
+      );
+      expect(container.querySelector('.tabler-icon-drag-drop-2')).not.toBeInTheDocument();
     });
 
-    it('should display sound tiles', () => {
-      const sounds = [1, 2, 3, 4];
-      const component = { displayedSounds: sounds };
-
-      expect(component.displayedSounds).toHaveLength(4);
+    it('renders a play button per ordered sound', () => {
+      renderSoundboard();
+      expect(screen.getByRole('button', { name: 'play Thunder' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'play Bell' })).toBeInTheDocument();
+      expect(screen.queryByText('Loading sounds...')).not.toBeInTheDocument();
     });
 
-    it('should show empty slots', () => {
-      const totalSlots = 16;
-      const filledSlots = 8;
-      const emptySlots = totalSlots - filledSlots;
+    it('shows the drag-enabled tooltip icon only when a userId is present', () => {
+      const { container, unmount } = renderSoundboard('user-1');
+      expect(container.querySelector('.tabler-icon-drag-drop-2')).toBeInTheDocument();
+      expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-drag-handle', 'true');
+      unmount();
 
-      expect(emptySlots).toBe(8);
+      const { container: c2 } = renderSoundboard(null);
+      expect(c2.querySelector('.tabler-icon-drag-drop-2')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-drag-handle', 'false');
     });
 
-    it('should display sound name and icon', () => {
-      const tile = {
-        id: 1,
-        name: 'Thunder',
-        icon: 'icon-thunder',
-        color: '#FF5733',
-      };
-
-      expect(tile.name).toBe('Thunder');
-      expect(tile.icon).toBeDefined();
-    });
-  });
-
-  describe('Drag & Drop', () => {
-    it('should initiate drag', () => {
-      const startDrag = jest.fn();
-      const tile = { id: 1, name: 'Sound 1' };
-
-      startDrag(tile);
-
-      expect(startDrag).toHaveBeenCalledWith(tile);
+    it('shows the context filter only when more than one context exists', () => {
+      renderSoundboard();
+      const select = screen.getByLabelText('Context') as HTMLSelectElement;
+      expect(Array.from(select.options).map((o) => o.value)).toEqual([
+        '__null__',
+        'All',
+        'Storm',
+        'Tavern',
+      ]);
     });
 
-    it('should track dragging state', () => {
-      const state = { isDragging: false };
-
-      const startDrag = () => {
-        state.isDragging = true;
-      };
-
-      startDrag();
-
-      expect(state.isDragging).toBe(true);
+    it('hides the context filter when sounds have no contexts', () => {
+      mockSoundboard.sounds = [{ ...mockThunder, contexts: undefined }];
+      renderSoundboard();
+      expect(screen.queryByLabelText('Context')).not.toBeInTheDocument();
     });
 
-    it('should reorder sounds on drop', () => {
-      const sounds = [
-        { id: 1, position: 0 },
-        { id: 2, position: 1 },
-        { id: 3, position: 2 },
-      ];
-
-      const reorder = (fromIndex, toIndex) => {
-        const [item] = sounds.splice(fromIndex, 1);
-        sounds.splice(toIndex, 0, item);
-      };
-
-      reorder(0, 2);
-
-      expect(sounds[0].id).toBe(2);
-      expect(sounds[2].id).toBe(1);
+    it('calls setContext with the chosen value, and with "All" when null is emitted', () => {
+      renderSoundboard();
+      const select = screen.getByLabelText('Context');
+      fireEvent.change(select, { target: { value: 'Storm' } });
+      expect(mockSoundboard.setContext).toHaveBeenCalledWith('Storm');
+      fireEvent.change(select, { target: { value: '__null__' } });
+      expect(mockSoundboard.setContext).toHaveBeenCalledWith('All');
     });
 
-    it('should handle drag over zone', () => {
-      const onDragOver = jest.fn();
-      const zone = { id: 'zone-1' };
-
-      onDragOver(zone);
-
-      expect(onDragOver).toHaveBeenCalledWith(zone);
-    });
-
-    it('should handle drop', () => {
-      const onDrop = jest.fn();
-      const soundId = 1;
-      const position = 5;
-
-      onDrop({ soundId, position });
-
-      expect(onDrop).toHaveBeenCalledWith({ soundId, position });
-    });
-
-    it('should cancel drag', () => {
-      const state = { isDragging: true, draggedItem: { id: 1 } };
-
-      const cancelDrag = () => {
-        state.isDragging = false;
-        state.draggedItem = null;
-      };
-
-      cancelDrag();
-
-      expect(state.isDragging).toBe(false);
-      expect(state.draggedItem).toBeNull();
+    it('passes soundType soundboard and getFilename to useSoundOrder', () => {
+      renderSoundboard('user-1');
+      const opts = mockSoundOrderCalls.at(-1);
+      expect(opts.soundType).toBe('soundboard');
+      expect(opts.context).toBe('Soundboard');
+      expect(opts.getFilename(mockThunder)).toBe('thunder.mp3');
+      expect(opts.getFilename({ ...mockThunder, filename: null })).toBeNull();
     });
   });
 
-  describe('Sound Triggering', () => {
-    it('should play sound on click', () => {
-      const onClick = jest.fn();
-      const playSound = (soundId) => onClick(soundId);
-
-      playSound(1);
-
-      expect(onClick).toHaveBeenCalledWith(1);
-    });
-
-    it('should handle multi-click rapid triggering', () => {
-      const clicks = [];
-
-      const handleClick = (soundId) => {
-        clicks.push({ soundId, timestamp: Date.now() });
-      };
-
-      handleClick(1);
-      handleClick(1);
-      handleClick(2);
-
-      expect(clicks).toHaveLength(3);
-    });
-
-    it('should trigger sound with context', () => {
-      const trigger = jest.fn();
-      const context = { roomId: 'room-1', userId: 'user-1' };
-
-      trigger(1, context);
-
-      expect(trigger).toHaveBeenCalledWith(1, context);
-    });
-
-    it('should emit trigger event', () => {
-      const emit = jest.fn();
-
-      emit('sound-trigger', { soundId: 1, triggeredBy: 'user-1' });
-
-      expect(emit).toHaveBeenCalledWith('sound-trigger', expect.any(Object));
-    });
-
-    it('should handle simultaneous triggers', () => {
-      const queue = [];
-
-      const triggerSound = (soundId) => {
-        queue.push(soundId);
-      };
-
-      triggerSound(1);
-      triggerSound(2);
-      triggerSound(1);
-
-      expect(queue).toEqual([1, 2, 1]);
+  describe('volume slider', () => {
+    it('forwards slider changes to setVolume and renders the percentage label', () => {
+      renderSoundboard();
+      const slider = screen.getByLabelText('soundboard-volume') as HTMLInputElement;
+      expect(slider.value).toBe('0.5');
+      expect(screen.getByTestId('slider-label')).toHaveTextContent('50%');
+      fireEvent.change(slider, { target: { value: '0.8' } });
+      expect(mockSoundboard.setVolume).toHaveBeenCalledWith(0.8);
     });
   });
 
-  describe('User Feedback', () => {
-    it('should show visual feedback on hover', () => {
-      const tile = { id: 1, isHovered: false };
-
-      const onHover = () => {
-        tile.isHovered = true;
-      };
-
-      onHover();
-
-      expect(tile.isHovered).toBe(true);
+  describe('playing sounds', () => {
+    it('plays the sound, shows its credit toast and broadcasts when in a session', () => {
+      renderSoundboard();
+      fireEvent.click(screen.getByRole('button', { name: 'play Thunder' }));
+      expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockThunder);
+      expect(mockShowCreditToast).toHaveBeenCalledWith('Thunder', 'Thunder by Artist');
+      expect(mockSend).toHaveBeenCalledWith({
+        type: 'playSoundboardSound',
+        id: 'sess-1',
+        content: { filename: 'thunder.mp3', credit: 'Thunder by Artist', name: 'Thunder' },
+      });
+      // the button becomes active briefly
+      expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-active', 'true');
     });
 
-    it('should show visual feedback on click', () => {
-      const tile = { id: 1, isActive: false };
-
-      const onClick = () => {
-        tile.isActive = true;
-      };
-
-      onClick();
-
-      expect(tile.isActive).toBe(true);
+    it('plays sounds without credit without a toast, and skips the broadcast outside a session', () => {
+      mockSocket.sessionId = null;
+      renderSoundboard();
+      fireEvent.click(screen.getByRole('button', { name: 'play Bell' }));
+      expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockBell);
+      expect(mockShowCreditToast).not.toHaveBeenCalled();
+      expect(mockSend).not.toHaveBeenCalled();
     });
 
-    it('should display tooltip', () => {
-      const tile = { id: 1, name: 'Thunder' };
-      const tooltip = { text: tile.name, visible: true };
-
-      expect(tooltip.text).toBe('Thunder');
-      expect(tooltip.visible).toBe(true);
+    it('ignores play requests for unknown filenames', () => {
+      renderSoundboard();
+      fireEvent.click(screen.getAllByRole('button', { name: 'play ghost' })[0]);
+      expect(mockSoundboard.playSound).not.toHaveBeenCalled();
+      expect(mockSend).not.toHaveBeenCalled();
+      expect(mockShowCreditToast).not.toHaveBeenCalled();
     });
 
-    it('should show loading indicator', () => {
-      const state = { isLoading: false };
+    it('clears the active state after 750ms, keeping a newer activation', () => {
+      jest.useFakeTimers();
+      renderSoundboard();
+      fireEvent.click(screen.getByRole('button', { name: 'play Thunder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'play Bell' }));
+      expect(screen.getByTestId('sound-bell.mp3')).toHaveAttribute('data-active', 'true');
 
-      const startLoading = () => {
-        state.isLoading = true;
-      };
-
-      startLoading();
-
-      expect(state.isLoading).toBe(true);
-    });
-
-    it('should show error message', () => {
-      const state = { error: null };
-
-      const setError = (message) => {
-        state.error = message;
-      };
-
-      setError('Failed to play sound');
-
-      expect(state.error).toBe('Failed to play sound');
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      // Thunder's timeout ran while Bell was still active (prev !== filename branch),
+      // then Bell's timeout cleared the active state
+      expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-active', 'false');
+      expect(screen.getByTestId('sound-bell.mp3')).toHaveAttribute('data-active', 'false');
+      jest.useRealTimers();
     });
   });
 
-  describe('Soundboard Management', () => {
-    it('should add sound to board', () => {
-      const board = { sounds: [] };
-
-      const addSound = (soundId) => {
-        board.sounds.push(soundId);
-      };
-
-      addSound(1);
-
-      expect(board.sounds).toContain(1);
+  describe('websocket message handling', () => {
+    it('registers a handler and unsubscribes on unmount', () => {
+      const unsubscribe = jest.fn();
+      mockAddMessageHandler.mockReturnValue(unsubscribe);
+      const { unmount } = renderSoundboard();
+      expect(mockAddMessageHandler).toHaveBeenCalledTimes(1);
+      unmount();
+      expect(unsubscribe).toHaveBeenCalled();
     });
 
-    it('should remove sound from board', () => {
-      const board = { sounds: [1, 2, 3] };
-
-      const removeSound = (soundId) => {
-        board.sounds = board.sounds.filter((id) => id !== soundId);
-      };
-
-      removeSound(2);
-
-      expect(board.sounds).toEqual([1, 3]);
+    it('plays remotely triggered sounds and shows the provided credit', () => {
+      jest.useFakeTimers();
+      renderSoundboard();
+      act(() => {
+        wsHandler()({
+          type: 'playSoundboardSound',
+          content: { filename: 'bell.mp3', credit: 'Remote credit', name: 'Bell' },
+        });
+        // a second remote play while the first is still active covers the
+        // `prev !== filename` branch of the 750ms reset callback
+        wsHandler()({ type: 'playSoundboardSound', content: { filename: 'thunder.mp3' } });
+      });
+      expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockBell);
+      expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockThunder);
+      expect(mockShowCreditToast).toHaveBeenCalledWith('Bell', 'Remote credit');
+      expect(screen.getByTestId('sound-bell.mp3')).toHaveAttribute('data-active', 'false');
+      expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-active', 'true');
+      // the remote play also schedules the 750ms active-state reset
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-active', 'false');
+      jest.useRealTimers();
     });
 
-    it('should save board layout', () => {
-      const board = { id: 'board-1', sounds: [1, 2, 3] };
-      const storage = {};
-
-      const saveBoard = (boardData) => {
-        storage[boardData.id] = boardData;
-      };
-
-      saveBoard(board);
-
-      expect(storage['board-1'].sounds).toEqual([1, 2, 3]);
+    it('plays remote sounds without credit toast when credit or name is missing', () => {
+      renderSoundboard();
+      act(() => {
+        wsHandler()({ type: 'playSoundboardSound', content: { filename: 'bell.mp3' } });
+      });
+      expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockBell);
+      expect(mockShowCreditToast).not.toHaveBeenCalled();
     });
 
-    it('should load board layout', () => {
-      const storage = {
-        'board-1': { id: 'board-1', sounds: [4, 5, 6] },
-      };
-
-      const loadBoard = (boardId) => storage[boardId];
-
-      const loaded = loadBoard('board-1');
-
-      expect(loaded.sounds).toEqual([4, 5, 6]);
-    });
-
-    it('should create new board', () => {
-      const boards = [];
-
-      const createBoard = (name) => {
-        const board = { id: `board-${Date.now()}`, name, sounds: [] };
-        boards.push(board);
-        return board;
-      };
-
-      createBoard('My Sounds');
-
-      expect(boards).toHaveLength(1);
-      expect(boards[0].name).toBe('My Sounds');
-    });
-  });
-
-  describe('Keyboard Shortcuts', () => {
-    it('should trigger sound with key press', () => {
-      const onKeyPress = jest.fn();
-      const keyBindings = { '1': 1, '2': 2, '3': 3 };
-
-      const handleKeyPress = (key) => {
-        if (keyBindings[key]) {
-          onKeyPress(keyBindings[key]);
-        }
-      };
-
-      handleKeyPress('1');
-
-      expect(onKeyPress).toHaveBeenCalledWith(1);
-    });
-
-    it('should support multiple key bindings', () => {
-      const keyBindings = {
-        '1': 1,
-        q: 1,
-        KeyQ: 1,
-      };
-
-      expect(keyBindings['1']).toBe(1);
-      expect(keyBindings['q']).toBe(1);
-    });
-
-    it('should handle modifier keys', () => {
-      const handleKeyCombo = jest.fn();
-
-      const onKeyPress = (event) => {
-        if (event.ctrlKey && event.key === '1') {
-          handleKeyCombo('trigger-combo');
-        }
-      };
-
-      onKeyPress({ ctrlKey: true, key: '1' });
-
-      expect(handleKeyCombo).toHaveBeenCalledWith('trigger-combo');
-    });
-  });
-
-  describe('Performance', () => {
-    it('should render large board efficiently', () => {
-      const board = { slots: Array(64).fill(null) };
-
-      expect(board.slots).toHaveLength(64);
-    });
-
-    it('should handle rapid triggers', () => {
-      const triggers = [];
-      const startTime = performance.now();
-
-      for (let i = 0; i < 100; i++) {
-        triggers.push({ soundId: i % 10, timestamp: Date.now() });
-      }
-
-      const endTime = performance.now();
-
-      expect(triggers).toHaveLength(100);
-      expect(endTime - startTime).toBeLessThan(100);
-    });
-
-    it('should cache sound data', () => {
-      const cache = new Map();
-
-      const getSoundData = (soundId) => {
-        if (!cache.has(soundId)) {
-          cache.set(soundId, { id: soundId, data: 'sound-data' });
-        }
-        return cache.get(soundId);
-      };
-
-      getSoundData(1);
-      getSoundData(1);
-
-      expect(cache.size).toBe(1);
-    });
-  });
-
-  describe('Error Handling', () => {
-    it('should handle missing sound', () => {
-      const getSoundById = (soundId) => {
-        const sounds = [{ id: 1 }, { id: 2 }];
-        return sounds.find((s) => s.id === soundId);
-      };
-
-      expect(getSoundById(99)).toBeUndefined();
-    });
-
-    it('should handle drag failure', () => {
-      const onDragError = jest.fn();
-
-      const handleDragError = (error) => {
-        onDragError(error);
-      };
-
-      handleDragError(new Error('Drag failed'));
-
-      expect(onDragError).toHaveBeenCalled();
-    });
-
-    it('should handle play failure', () => {
-      const onPlayError = jest.fn();
-
-      const playSound = async (_soundId) => {
-        try {
-          throw new Error('Audio context not available');
-        } catch (error) {
-          onPlayError(error);
-        }
-      };
-
-      playSound(1);
-
-      expect(onPlayError).toHaveBeenCalled();
+    it('ignores messages of other types, messages without content, and unknown filenames', () => {
+      renderSoundboard();
+      act(() => {
+        wsHandler()({ type: 'ambianceStatusUpdate', content: { ambianceStatus: {} } });
+        wsHandler()({ type: 'playSoundboardSound' });
+        wsHandler()({ type: 'playSoundboardSound', content: { filename: 'ghost.mp3' } });
+      });
+      expect(mockSoundboard.playSound).not.toHaveBeenCalled();
+      expect(mockShowCreditToast).not.toHaveBeenCalled();
     });
   });
 });

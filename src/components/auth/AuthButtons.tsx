@@ -149,11 +149,6 @@ export function AuthButtons(): React.ReactElement {
           // If the endpoint fails, assume pseudo is available for development
           setPseudoAvailable(() => true);
         }
-      } catch (_error) {
-        // Log the error for debugging purposes
-        handleError(_error, 'AuthButtons.pseudoAvailabilityCheck');
-        // If there's an error, assume pseudo is available for development
-        setPseudoAvailable(() => true);
       } finally {
         setPseudoChecking(false);
       }

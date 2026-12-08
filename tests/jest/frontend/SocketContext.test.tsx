@@ -284,3 +284,368 @@ describe('SocketContext', () => {
     spy.mockRestore();
   });
 });
+
+describe('SocketContext - remaining branches', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = [];
+    localStorage.clear();
+    jest.clearAllMocks();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('sends a heartbeat ping every 30s while open', async () => {
+    jest.useFakeTimers();
+    try {
+      const { result } = setup();
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect(FakeWebSocket.instances.length).toBe(1);
+      act(() => lastWs().simulateOpen());
+      expect(result.current.connected).toBe(true);
+      act(() => {
+        jest.advanceTimersByTime(30000);
+      });
+      expect(lastWs().sent).toContain(JSON.stringify({ type: 'ping' }));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('closes the socket when the connection times out (not OPEN within 3s)', async () => {
+    jest.useFakeTimers();
+    try {
+      setup();
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(FakeWebSocket.instances.length).toBe(1);
+      expect(lastWs().readyState).toBe(FakeWebSocket.CONNECTING);
+      act(() => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(lastWs().closed).toBe(true);
+      // reconnect is scheduled
+      act(() => {
+        jest.advanceTimersByTime(5000);
+      });
+      expect(FakeWebSocket.instances.length).toBe(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('reports a connection error and closes the socket on error', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() => {
+      lastWs().onerror?.();
+    });
+    // handleConnectionError closes the socket; the subsequent onclose overwrites the message
+    expect(lastWs().closed).toBe(true);
+    expect(result.current.connected).toBe(false);
+    expect(result.current.statusMessage).toContain('Reconnecting');
+  });
+
+  it('joins from the ?sessionId= URL param on open and cleans the URL after subscribed', async () => {
+    window.history.replaceState({}, '', '/?sessionId=URLSESS');
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    const subscribeMsg = lastWs()
+      .sent.map((s) => JSON.parse(s))
+      .find((m) => m.type === 'subscribe');
+    expect(subscribeMsg?.id).toBe('URLSESS');
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'subscribed',
+        id: 'URLSESS',
+        participantId: 'p-url',
+        participants: [{ id: 'p-url', pseudo: null, isAnonymous: true }],
+      })
+    );
+    expect(result.current.sessionId).toBe('URLSESS');
+    expect(new URLSearchParams(window.location.search).get('sessionId')).toBeNull();
+  });
+
+  it('forwards pseudoUpdated window events to the server and local state', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'subscribed',
+        id: 'S1',
+        participantId: 'p1',
+        participants: [{ id: 'p1', pseudo: null, isAnonymous: true }],
+      })
+    );
+    const sentBefore = lastWs().sent.length;
+    // undefined pseudo -> no-op
+    act(() => {
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: {} }));
+    });
+    expect(lastWs().sent.length).toBe(sentBefore);
+    // set pseudo
+    act(() => {
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: 'Bob' } }));
+    });
+    const msg = lastWs()
+      .sent.map((s) => JSON.parse(s))
+      .find((m) => m.type === 'updatePseudo');
+    expect(msg).toMatchObject({ id: 'S1', participantId: 'p1', pseudo: 'Bob' });
+    expect(localStorage.getItem('userPseudo')).toBe('Bob');
+    expect(result.current.participants.find((p) => p.id === 'p1')?.pseudo).toBe('Bob');
+    // clear pseudo
+    act(() => {
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: null } }));
+    });
+    expect(localStorage.getItem('userPseudo')).toBeNull();
+    expect(result.current.participants.find((p) => p.id === 'p1')?.isAnonymous).toBe(true);
+  });
+
+  it('updatePseudo(null) clears localStorage while in a session', async () => {
+    localStorage.setItem('userPseudo', 'Old');
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'subscribed',
+        id: 'S1',
+        participantId: 'p1',
+        participants: [{ id: 'p1', pseudo: 'Old', isAnonymous: false }],
+      })
+    );
+    act(() => result.current.updatePseudo(null));
+    expect(localStorage.getItem('userPseudo')).toBeNull();
+    const msg = lastWs()
+      .sent.map((s) => JSON.parse(s))
+      .find((m) => m.type === 'updatePseudo');
+    expect(msg?.pseudo).toBeNull();
+  });
+});
+
+describe('SocketContext - branch fallbacks', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = [];
+    localStorage.clear();
+    jest.clearAllMocks();
+    window.history.replaceState({}, '', '/');
+  });
+
+  async function openAndSubscribe(msg: Record<string, unknown> = {}) {
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'subscribed',
+        id: 'S1',
+        participantId: 'p1',
+        participants: [
+          { id: 'p1', pseudo: 'Alice', isAnonymous: false },
+          { id: 'p2', pseudo: null, isAnonymous: true },
+        ],
+        ...msg,
+      })
+    );
+    return result;
+  }
+
+  it('subscribed without id/participantId/participants falls back to null/empty', async () => {
+    const result = await openAndSubscribe({
+      id: undefined,
+      participantId: undefined,
+      participants: undefined,
+    });
+    expect(result.current.sessionId).toBeNull();
+    expect(result.current.participantId).toBeNull();
+    expect(result.current.participants).toEqual([]);
+    expect(result.current.statusMessage).toBe('Joined session: ');
+  });
+
+  it('subscribed with empty participants skips the requestStatus fan-out', async () => {
+    const result = await openAndSubscribe({ participants: [] });
+    expect(result.current.sessionId).toBe('S1');
+    const statusReqs = lastWs()
+      .sent.map((s) => JSON.parse(s))
+      .filter((m) => m.type === 'requestStatus');
+    expect(statusReqs).toHaveLength(0);
+  });
+
+  it('keeps other URL params when cleaning ?sessionId= after subscribed', async () => {
+    window.history.replaceState({}, '', '/?foo=bar&sessionId=URLSESS');
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'subscribed',
+        id: 'URLSESS',
+        participantId: 'p',
+        participants: [],
+      })
+    );
+    expect(result.current.sessionId).toBe('URLSESS');
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('sessionId')).toBeNull();
+    expect(params.get('foo')).toBe('bar');
+  });
+
+  it('participantJoined without participant and with blank pseudo', async () => {
+    const result = await openAndSubscribe();
+    act(() => lastWs().simulateMessage({ type: 'participantJoined' }));
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'participantJoined',
+        participant: { id: 'p3', pseudo: '', isAnonymous: undefined },
+      })
+    );
+    const p3 = result.current.participants.find((p) => p.id === 'p3');
+    expect(p3).toMatchObject({ pseudo: '', isAnonymous: false });
+    expect(result.current.statusMessage).toBe('New participant joined: Anonymous');
+  });
+
+  it('participantLeft without participantId is ignored', async () => {
+    const result = await openAndSubscribe();
+    const before = result.current.participants.length;
+    act(() => lastWs().simulateMessage({ type: 'participantLeft' }));
+    expect(result.current.participants.length).toBe(before);
+    act(() => lastWs().simulateMessage({ type: 'participantLeft', participantId: 'p2' }));
+    expect(result.current.participants.find((p) => p.id === 'p2')).toBeUndefined();
+  });
+
+  it('updatePseudo message without pseudo key leaves the participant unchanged', async () => {
+    const result = await openAndSubscribe();
+    act(() => lastWs().simulateMessage({ type: 'updatePseudo', participantId: 'p2' }));
+    expect(result.current.participants.find((p) => p.id === 'p2')?.pseudo).toBeNull();
+    act(() =>
+      lastWs().simulateMessage({ type: 'updatePseudo', participantId: 'p2', pseudo: 'Bob' })
+    );
+    expect(result.current.participants.find((p) => p.id === 'p2')?.pseudo).toBe('Bob');
+    // other participants untouched (map false side)
+    expect(result.current.participants.find((p) => p.id === 'p1')?.pseudo).toBe('Alice');
+  });
+
+  it('disconnect() without a session is a no-op on the wire', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() => result.current.disconnect());
+    expect(lastWs().sent.filter((s) => s.includes('unsubscribe'))).toHaveLength(0);
+    expect(result.current.sessionId).toBeNull();
+  });
+
+  it('updatePseudo() with a closed socket updates local state but sends nothing', async () => {
+    const result = await openAndSubscribe();
+    act(() => {
+      lastWs().readyState = FakeWebSocket.CLOSED;
+    });
+    act(() => result.current.updatePseudo('Alice2'));
+    expect(lastWs().sent.filter((s) => s.includes('updatePseudo'))).toHaveLength(0);
+    expect(result.current.participants.find((p) => p.id === 'p1')?.pseudo).toBe('Alice2');
+  });
+
+  it('pseudoUpdated event with a closed socket skips the wire send but updates local state', async () => {
+    await openAndSubscribe();
+    act(() => {
+      lastWs().readyState = FakeWebSocket.CLOSED;
+    });
+    act(() => {
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: 'Zed' } }));
+    });
+    expect(lastWs().sent.filter((s) => s.includes('updatePseudo'))).toHaveLength(0);
+    expect(localStorage.getItem('userPseudo')).toBe('Zed');
+  });
+
+  it('heartbeat interval skips the ping when the socket is not OPEN', async () => {
+    jest.useFakeTimers();
+    try {
+      setup();
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      act(() => lastWs().simulateOpen());
+      // force a non-OPEN state without triggering onclose (which clears the heartbeat)
+      act(() => {
+        lastWs().readyState = FakeWebSocket.CONNECTING;
+      });
+      act(() => {
+        jest.advanceTimersByTime(30000);
+      });
+      expect(lastWs().sent).not.toContain(JSON.stringify({ type: 'ping' }));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('SocketContext — final branch coverage', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = [];
+    localStorage.clear();
+    jest.clearAllMocks();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('ignores the subscription-status request when the socket is not OPEN yet', async () => {
+    jest.useFakeTimers();
+    try {
+      const { result } = setup();
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect(FakeWebSocket.instances.length).toBe(1);
+      // socket still CONNECTING: subscribed message must not trigger status requests
+      act(() =>
+        lastWs().simulateMessage({
+          type: 'subscribed',
+          id: 's1',
+          participantId: 'me',
+          participants: [{ id: 'other', pseudo: 'bob', isAnonymous: false }],
+        })
+      );
+      expect(result.current.sessionId).toBe('s1');
+      expect(lastWs().sent).toHaveLength(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('participantJoined without a pseudo stores null', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    act(() => lastWs().simulateOpen());
+    act(() =>
+      lastWs().simulateMessage({
+        type: 'subscribed',
+        id: 's1',
+        participantId: 'me',
+        participants: [],
+      })
+    );
+    act(() => lastWs().simulateMessage({ type: 'participantJoined', participant: { id: 'p9' } }));
+    expect(result.current.participants).toEqual([{ pseudo: null, isAnonymous: false, id: 'p9' }]);
+  });
+
+  it('connection timeout does not close a socket that is already OPEN', async () => {
+    jest.useFakeTimers();
+    try {
+      setup();
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect(FakeWebSocket.instances.length).toBe(1);
+      // mark OPEN without firing onopen (so the timeout is not cleared)
+      lastWs().readyState = FakeWebSocket.OPEN;
+      act(() => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(lastWs().closed).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
