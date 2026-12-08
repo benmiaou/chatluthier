@@ -4,6 +4,7 @@ import type React from 'react';
 import { notifications } from '@mantine/notifications';
 import { ContextSelector } from '../audio/ContextSelector';
 import { CATEGORY_LABELS, SOUND_CATEGORIES, SOUNDS_TYPE } from './editSoundsShared';
+import { apiUpload, ApiError } from '../../services/api';
 import type { SoundCategory } from '../../types/sound';
 
 interface AddSoundModalProps {
@@ -59,14 +60,14 @@ export function AddSoundModal({ opened, onClose, onAdded }: AddSoundModalProps):
     formData.append('contexts', JSON.stringify(contexts));
 
     try {
-      const response = await fetch('/add-sound', {
-        method: 'POST',
-        body: formData,
-        credentials: 'include',
-      });
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(errorData.error || `HTTP ${response.status}`);
+      try {
+        await apiUpload('/add-sound', formData);
+      } catch (err: unknown) {
+        if (err instanceof ApiError) {
+          const errorData = err.json() as { error?: string } | null;
+          throw new Error(errorData?.error || `HTTP ${err.status}`);
+        }
+        throw err;
       }
       notifications.show({ message: 'Sound added successfully', color: 'teal' });
       setDisplayName('');

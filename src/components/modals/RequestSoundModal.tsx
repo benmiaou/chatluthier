@@ -3,6 +3,7 @@ import { ContextSelector } from '../audio/ContextSelector';
 import React, { useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { CATEGORY_LABELS, SOUND_CATEGORIES, SOUNDS_TYPE } from './editSoundsShared';
+import { apiFetch } from '../../services/api';
 import type { SoundCategory } from '../../types/sound';
 interface RequestSoundModalProps {
   opened: boolean;
@@ -37,10 +38,8 @@ export function RequestSoundModal({
     }
     setLoading(true);
     try {
-      await fetch('/request-sound', {
+      await apiFetch('/request-sound', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category: SOUNDS_TYPE[category],
           file: soundName,

@@ -3,6 +3,7 @@ import { AudioPlayer, precacheAudio } from './useAudioPlayer';
 import type { Sound } from '../types/sound';
 import { BackgroundMusicCategories, bgMatchesCategoryAndContext } from '../types/sound';
 import { handleError } from '../utils/logger';
+import { apiFetch } from '../services/api';
 
 const ASSET_PREFIX = '/assets/background/';
 
@@ -81,14 +82,10 @@ export function useBackgroundMusic(
   // Load sounds
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/backgroundMusic', { credentials: 'include' }).then((r) =>
-        r.json()
-      );
+      const main = await apiFetch<Sound[]>('/backgroundMusic');
       let userSounds: Sound[] = [];
       if (userId) {
-        userSounds = await fetch(`/backgroundMusic?userId=${userId}`, {
-          credentials: 'include',
-        }).then((r) => r.json());
+        userSounds = await apiFetch<Sound[]>(`/backgroundMusic?userId=${userId}`);
       }
 
       const merged = main

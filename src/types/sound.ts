@@ -13,18 +13,6 @@ export interface Sound {
   isExternal?: boolean;
 }
 
-/** Returns true if a background music sound matches the given category (contexts are tuples) */
-export function bgMatchesCategory(sound: Sound, category: BackgroundMusicCategory): boolean {
-  if (category === 'all') {
-    return true;
-  }
-  if (!sound.contexts?.length) {
-    return false;
-  }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (sound.contexts as any[]).some(([cat]: [string, string]) => cat === category);
-}
-
 /**
  * Returns true if a sound has at least one tuple where BOTH intensity and context match.
  * This is the correct way to filter — prevents a sound with [dynamic,nature]+[calm,test]

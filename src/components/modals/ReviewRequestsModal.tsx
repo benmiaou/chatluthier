@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type React from 'react';
 import { notifications } from '@mantine/notifications';
 import { formatRelativeDate } from '../../utils/formatRelativeDate';
+import { apiFetch } from '../../services/api';
 import { CATEGORY_LABELS } from './editSoundsShared';
 import type { SoundCategory } from '../../types/sound';
 
@@ -61,11 +62,7 @@ export function ReviewRequestsModal({
   const fetchRequests = useCallback(async () => {
     setLoading(() => true);
     try {
-      const response = await fetch('/get-requests', { credentials: 'include' });
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      const data = await response.json();
+      const data = await apiFetch<SoundRequest[]>('/get-requests');
       setRequests(() => (Array.isArray(data) ? data : []));
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -86,10 +83,8 @@ export function ReviewRequestsModal({
 
   const closeRequest = async (requestId: number) => {
     try {
-      await fetch('/close-request', {
+      await apiFetch('/close-request', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ requestId: requestId }),
       });
       notifications.show({ message: 'Request closed', color: 'teal' });

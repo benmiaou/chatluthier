@@ -12,6 +12,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import type React from 'react';
 import { notifications } from '@mantine/notifications';
+import { apiFetch, apiUpload } from '../../services/api';
 import type { SoundCategory } from '../../types/sound';
 import { useEditSoundsBase } from '../../hooks/useEditSoundsBase';
 import { SoundCard, type LibraryMode } from './SoundCard';
@@ -152,15 +153,10 @@ export function SoundLibraryModal({
     }
 
     if (changes.length > 0) {
-      const response = await fetch('/update-user-sounds-batch', {
+      await apiFetch('/update-user-sounds-batch', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, soundsType, changes }),
       });
-      if (!response.ok) {
-        throw new Error('Failed to update user sounds');
-      }
     }
   };
 
@@ -195,24 +191,12 @@ export function SoundLibraryModal({
       });
       formData.append('fileMapping', JSON.stringify(fileMapping));
 
-      const response = await fetch('/update-main-playlist', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-      if (!response.ok) {
-        throw new Error('Failed to update main playlist');
-      }
+      await apiUpload('/update-main-playlist', formData);
     } else {
-      const response = await fetch('/update-main-playlist', {
+      await apiFetch('/update-main-playlist', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ soundsType, sounds: updatedSounds }),
       });
-      if (!response.ok) {
-        throw new Error('Failed to update main playlist');
-      }
     }
   };
 

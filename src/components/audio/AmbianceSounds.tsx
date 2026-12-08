@@ -1,15 +1,14 @@
 import { Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { IconDeviceFloppy, IconRefresh } from '@tabler/icons-react';
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAmbianceSounds } from '../../hooks/useAmbianceSounds';
+import { useSoundOrder } from '../../hooks/useSoundOrder';
 import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
 import { showCreditToast } from '../../utils/showCreditToast';
 import { CustomCombobox } from './CustomCombobox';
 import { DraggableSoundBar } from './DraggableSoundBar';
-import { handleError } from '../../utils/logger';
 
 interface AmbianceSoundsProps {
   userId?: string | null;
@@ -40,136 +39,27 @@ export function AmbianceSounds({
     ...Array.from(new Set(allBars.flatMap((b) => b.sound.contexts ?? []))),
   ].filter(Boolean);
 
-  // Initialize soundOrder with the current order of bars
-  const [soundOrder, setSoundOrder] = useState<string[]>(() => {
-    return bars.map((bar) => bar.sound.filename ?? '');
+  // Shared drag-and-drop ordering (loads/saves via /get-sound-order + /save-sound-order)
+  const {
+    orderedItems: orderedBars,
+    moveItem,
+    handleDragEnd,
+  } = useSoundOrder({
+    soundType: 'ambianceSounds',
+    userId,
+    items: bars,
+    getFilename: (bar) => bar.sound.filename ?? '',
+    context: 'AmbianceSounds',
   });
 
-  // Add moveItem function for react-dnd
-  const moveItem = (fromIndex: number, toIndex: number) => {
-    setSoundOrder((prevOrder) => {
-      const newOrder = [...prevOrder];
-      const [movedItem] = newOrder.splice(fromIndex, 1);
-      newOrder.splice(toIndex, 0, movedItem);
-      return newOrder;
-    });
-  };
-
-  // Apply sound order to bars when soundOrder or bars change
-  const orderedBars = useMemo(() => {
-    if (soundOrder.length === 0 || bars.length === 0) {
-      return bars;
-    }
-
-    // Create a map for quick lookup
-    const orderMap = new Map(soundOrder.map((filename, index) => [filename, index]));
-
-    // Sort bars based on the soundOrder
-    return [...bars].sort((a, b) => {
-      const aIndex = orderMap.get(a.sound.filename ?? '') ?? Infinity;
-      const bIndex = orderMap.get(b.sound.filename ?? '') ?? Infinity;
-      return aIndex - bIndex;
-    });
-  }, [bars, soundOrder]);
-
-  // Load presets and sound order when user logs in
-  const loadSoundOrder = useCallback(async () => {
-    try {
-      const response = await fetch(`/get-sound-order?userId=${userId}&soundType=ambianceSounds`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error(`Server responded with status ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType?.includes('application/json')) {
-        throw new Error('Response is not JSON');
-      }
-
-      const data = await response.json();
-      const loadedOrder = data.order || [];
-
-      // Filter the loaded order to only include filenames that exist in current bars
-      const validOrder = loadedOrder.filter((filename: string) =>
-        bars.some((bar) => bar.sound.filename === filename)
-      );
-
-      // If we have a valid loaded order, use it. Otherwise use the current bars order.
-      setSoundOrder(
-        validOrder.length > 0 ? validOrder : bars.map((bar) => bar.sound.filename ?? '')
-      );
-    } catch (_error) {
-      handleError(_error, 'AmbianceSounds.loadSoundOrder');
-      // Fallback to current bars order if loading fails
-      setSoundOrder(bars.map((bar) => bar.sound.filename ?? ''));
-    }
-  }, [userId, bars]);
-
+  // Load presets when user logs in (sound order is loaded inside useSoundOrder)
   useEffect(() => {
     if (userId) {
       queueMicrotask(() => {
         loadPresets();
-        loadSoundOrder();
       });
     }
-  }, [userId, loadPresets, loadSoundOrder]);
-
-  const saveSoundOrder = async (newOrder: string[]) => {
-    if (!userId) {
-      setSoundOrder(newOrder);
-      return;
-    }
-
-    try {
-      const response = await fetch('/save-sound-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          userId,
-          soundType: 'ambianceSounds',
-          order: newOrder,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Server responded with status ${response.status}: ${errorText}`);
-      }
-      // Only apply locally once the server confirmed the save
-      setSoundOrder(newOrder);
-    } catch (_error) {
-      handleError(_error, 'AmbianceSounds.saveSoundOrder');
-      notifications.show({
-        color: 'red',
-        title: 'Save failed',
-        message: 'Could not save the sound order to the server.',
-      });
-    }
-  };
-
-  const handleDragEnd = (fromIndex: number, toIndex: number) => {
-    if (!userId) {
-      return;
-    }
-
-    // Ensure the soundOrder state is updated with the final position
-    // This handles cases where the hover updates might not have been applied
-    setSoundOrder((prevOrder) => {
-      const newOrder = [...prevOrder];
-      const [movedItem] = newOrder.splice(fromIndex, 1);
-      newOrder.splice(toIndex, 0, movedItem);
-
-      // Save the final order to the server immediately after state update
-      saveSoundOrder(newOrder);
-
-      return newOrder;
-    });
-
-    // The visual order will update automatically via the orderedBars memo
-  };
+  }, [userId, loadPresets]);
 
   const handleChange = (filename: string, volume: number) => {
     setBarVolume(filename, volume);

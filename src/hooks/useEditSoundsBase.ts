@@ -9,6 +9,7 @@ import {
   type BackendSound,
 } from '../components/modals/editSoundsShared';
 import { useAudioPlayer } from './useAudioPlayer';
+import { apiFetch } from '../services/api';
 
 // ── Reducer for batch-resettable edits state ──────────────────────────────────
 
@@ -133,13 +134,7 @@ export function useEditSoundsBase({
 
     const url = buildFetchUrl(selectedCategory);
 
-    fetch(url, { credentials: 'include' })
-      .then((r) => {
-        if (!r.ok) {
-          throw new Error(`HTTP error! status: ${r.status}`);
-        }
-        return r.json() as Promise<BackendSound[]>;
-      })
+    apiFetch<BackendSound[]>(url)
       .then((data) => {
         const mapped = data.map((s) => mapBackendSound(s, selectedCategory));
         setSounds(mapped);

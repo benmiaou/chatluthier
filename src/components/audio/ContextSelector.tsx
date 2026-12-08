@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MultiSelect } from '@mantine/core';
+import { apiFetch } from '../../services/api';
 
 interface ContextSelectorProps {
   readonly value: string[];
@@ -29,12 +30,11 @@ export function ContextSelector({
       try {
         setLoading(true);
         const url = safeCategory ? `/contexts?category=${safeCategory}` : '/contexts';
-        const response = await fetch(url, { credentials: 'include' });
-        if (response.ok) {
-          const data = await response.json();
+        try {
+          const data = await apiFetch<{ serverContexts?: string[]; userContexts?: string[] }>(url);
           setServerContexts(data.serverContexts || []);
           setUserContexts(data.userContexts || []);
-        } else {
+        } catch {
           setServerContexts([]);
           setUserContexts([]);
         }

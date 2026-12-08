@@ -9,7 +9,7 @@ import {
 } from 'react';
 import React from 'react';
 import { handleError } from '../utils/logger';
-import { apiFetch } from '../services/api';
+import { apiFetch, ApiError } from '../services/api';
 
 interface AuthState {
   isSignedIn: boolean;
@@ -153,15 +153,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
     const refreshInterval = setInterval(
       async () => {
         try {
-          const res = await fetch('/refresh-token', {
-            method: 'POST',
-            credentials: 'include',
-          });
-
-          if (!res.ok) {
-            // If refresh fails, sign out the user
-            signOut();
-          }
+          // apiFetch throws ApiError on non-2xx — treat any failure as "sign out"
+          await apiFetch('/refresh-token', { method: 'POST' });
         } catch (err: unknown) {
           handleError(err, 'AuthContext.tokenRefresh');
           signOut();
@@ -210,31 +203,20 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
   const registerWithPseudo = useCallback(
     async (pseudo: string, password: string, secretQuestion: string, secretAnswer: string) => {
-      const res = await fetch('/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer }),
-        credentials: 'include',
-      });
-
-      const responseText = await res.text();
-
-      if (!res.ok) {
-        // Registration failed
-        try {
-          const errorData = JSON.parse(responseText);
-          const errorMessage = errorData.error || 'Registration failed';
-          throw new Error(errorMessage);
-        } catch {
-          // Try to extract error message from JSON string if parsing failed
-          const errorRegex = /"error":"([^"]+)"/g;
-          const jsonMatch = errorRegex.exec(responseText);
-          const errorMessage = jsonMatch ? jsonMatch[1] : responseText || 'Registration failed';
-          throw new Error(errorMessage);
+      let data: { pseudo: string; userId: string; userPicture?: string };
+      try {
+        data = await apiFetch('/register', {
+          method: 'POST',
+          body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer }),
+        });
+      } catch (err: unknown) {
+        // Surface the backend error message (ApiError body is the raw response)
+        if (err instanceof ApiError) {
+          const errorData = err.json() as { error?: string } | null;
+          throw new Error(errorData?.error || err.body || 'Registration failed');
         }
+        throw err;
       }
-
-      const data = JSON.parse(responseText);
       // Store pseudo in localStorage for WebSocket session tracking
       localStorage.setItem('userPseudo', data.pseudo);
 
@@ -255,37 +237,35 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
   const requestPasswordReset = useCallback(
     async (pseudo: string, secretAnswer: string, newPassword: string) => {
-      const res = await fetch('/request-password-reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pseudo, secretAnswer, newPassword }),
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || 'Password reset failed');
+      try {
+        return await apiFetch<void>('/request-password-reset', {
+          method: 'POST',
+          body: JSON.stringify({ pseudo, secretAnswer, newPassword }),
+        });
+      } catch (err: unknown) {
+        if (err instanceof ApiError) {
+          const errorData = err.json() as { error?: string } | null;
+          throw new Error(errorData?.error || 'Password reset failed');
+        }
+        throw err;
       }
-
-      return await res.json();
     },
     []
   );
 
   const getSecretQuestion = useCallback(async (pseudo: string) => {
-    const res = await fetch('/get-secret-question', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pseudo }),
-      credentials: 'include',
-    });
-
-    if (!res.ok) {
-      const errorData = await res.json();
-      throw new Error(errorData.error || 'Failed to retrieve secret question');
+    try {
+      return await apiFetch<{ secretQuestion: string }>('/get-secret-question', {
+        method: 'POST',
+        body: JSON.stringify({ pseudo }),
+      });
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        const errorData = err.json() as { error?: string } | null;
+        throw new Error(errorData?.error || 'Failed to retrieve secret question');
+      }
+      throw err;
     }
-
-    return await res.json();
   }, []);
 
   const contextValue = useMemo(

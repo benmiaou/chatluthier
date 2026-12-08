@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
+import { apiFetch } from '../services/api';
 
 const ASSET_PREFIX = '/assets/soundboard/';
 
@@ -23,14 +24,10 @@ export function useSoundboard(userId: string | null): {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/soundboard', { credentials: 'include' }).then((r) =>
-        r.json()
-      );
+      const main = await apiFetch<Sound[]>('/soundboard');
       let userSounds: Sound[] = [];
       if (userId) {
-        userSounds = await fetch(`/soundboard?userId=${userId}`, {
-          credentials: 'include',
-        }).then((r) => r.json());
+        userSounds = await apiFetch<Sound[]>(`/soundboard?userId=${userId}`);
       }
       const merged = main.map((s) => {
         const u = userSounds.find((us) => us.filename === s.filename);

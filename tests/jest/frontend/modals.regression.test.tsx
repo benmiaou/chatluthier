@@ -179,59 +179,59 @@ describe('SoundLibraryModal - save button dirty logic (regression)', () => {
 
 // ─── All frontend fetch calls should include credentials ─────────────────────
 
-describe('Frontend fetch calls - credentials regression', () => {
-  // This test reads the source files and verifies each fetch call has credentials
-  it('source files should have credentials in fetch calls for protected endpoints', () => {
+describe('Frontend fetch calls - all traffic goes through services/api (regression)', () => {
+  // After centralization, the ONLY file allowed to call raw fetch() is services/api.ts.
+  // Everything else must use apiFetch/apiUpload so credentials:'include' can never be forgotten.
+  it('no raw fetch() outside services/api.ts', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fs = require('fs');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const path = require('path');
 
     const srcDir = path.join(__dirname, '../../../src');
-    const filesToCheck = [
-      'components/modals/ReviewRequestsModal.tsx',
-      'components/modals/AddSoundModal.tsx',
-      'components/modals/SoundLibraryModal.tsx',
-      'components/modals/SoundCard.tsx',
-      'components/modals/RequestSoundModal.tsx',
-      'components/audio/ContextSelector.tsx',
-      'components/audio/AmbianceSounds.tsx',
-      'components/audio/Soundboard.tsx',
-      'hooks/useEditSoundsBase.ts',
-      'hooks/useAmbianceSounds.ts',
-      'hooks/useSoundboard.ts',
-      'hooks/useBackgroundMusic.ts',
-      'contexts/AuthContext.tsx',
-      'components/auth/AuthButtons.tsx',
-      'components/modals/CreditsModal.tsx',
-    ];
+    const offenders: string[] = [];
 
-    const missingCredentials: string[] = [];
-
-    for (const relPath of filesToCheck) {
-      const fullPath = path.join(srcDir, relPath);
-      if (!fs.existsSync(fullPath)) {
-        continue;
-      }
-      const content = fs.readFileSync(fullPath, 'utf8');
-      const lines = content.split('\n');
-
-      for (let i = 0; i < lines.length; i++) {
-        if (
-          lines[i].includes('fetch(') &&
-          !lines[i].includes('apiFetch') &&
-          !lines[i].includes('apiUpload')
-        ) {
-          // Check this and next 12 lines for credentials (prettier adds blank lines between props)
-          const context = lines.slice(i, i + 13).join('\n');
-          if (!context.includes('credentials')) {
-            missingCredentials.push(`${relPath}:${i + 1}: ${lines[i].trim().substring(0, 80)}`);
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) {
+          const rel = path.relative(srcDir, full);
+          if (rel === path.join('services', 'api.ts')) {
+            return; // the central wrapper itself
           }
+          const lines = fs.readFileSync(full, 'utf8').split('\n');
+          lines.forEach((line: string, i: number) => {
+            if (
+              line.includes('fetch(') &&
+              !line.includes('apiFetch') &&
+              !line.includes('apiUpload') &&
+              !line.includes('//')
+            ) {
+              offenders.push(`${rel}:${i + 1}: ${line.trim().substring(0, 80)}`);
+            }
+          });
         }
       }
-    }
+    };
+    walk(srcDir);
 
-    // This will fail if any fetch call is missing credentials — that's the point
-    expect(missingCredentials).toEqual([]);
+    expect(offenders).toEqual([]);
+  });
+
+  it('services/api.ts sends credentials on every request', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path');
+    const content = fs.readFileSync(path.join(__dirname, '../../../src/services/api.ts'), 'utf8');
+    const fetchCalls = content.split('\n').filter((l: string) => l.includes('fetch('));
+    expect(fetchCalls.length).toBeGreaterThanOrEqual(2); // apiFetch + apiUpload
+    for (const line of fetchCalls) {
+      const idx = content.indexOf(line);
+      const context = content.slice(idx, idx + 400);
+      expect(context).toContain("credentials: 'include'");
+    }
   });
 });

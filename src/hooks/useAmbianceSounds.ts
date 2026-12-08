@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
+import { apiFetch } from '../services/api';
 
 const ASSET_PREFIX = '/assets/ambiance/';
 
@@ -38,14 +39,10 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/ambianceSounds', { credentials: 'include' }).then((r) =>
-        r.json()
-      );
+      const main = await apiFetch<Sound[]>('/ambianceSounds');
       let userSounds: Sound[] = [];
       if (userId) {
-        userSounds = await fetch(`/ambianceSounds?userId=${userId}`, {
-          credentials: 'include',
-        }).then((r) => r.json());
+        userSounds = await apiFetch<Sound[]>(`/ambianceSounds?userId=${userId}`);
       }
       const merged = main.map((s) => {
         const u = userSounds.find((us) => us.filename === s.filename);
@@ -167,9 +164,9 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       return;
     }
     try {
-      const data = await fetch(`/load-presets?userId=${userId}`, {
-        credentials: 'include',
-      }).then((r) => r.json());
+      const data = await apiFetch<{ presets?: Record<string, Record<string, number>> }>(
+        `/load-presets?userId=${userId}`
+      );
       setPresets(data?.presets ?? {});
     } catch {
       /* ignore */
@@ -183,15 +180,10 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       }
       const status = getStatus();
       try {
-        const response = await fetch('/save-preset', {
+        await apiFetch('/save-preset', {
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, presetName: name, presetData: status }),
         });
-        if (!response.ok) {
-          throw new Error(`Server responded with status ${response.status}`);
-        }
         // Only apply locally once the server confirmed the save
         setPresets((prev) => ({ ...prev, [name]: status }));
       } catch (err) {
@@ -222,15 +214,10 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
         return;
       }
       try {
-        const response = await fetch('/delete-preset', {
+        await apiFetch('/delete-preset', {
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, presetName: name }),
         });
-        if (!response.ok) {
-          throw new Error(`Server responded with status ${response.status}`);
-        }
         // Only apply locally once the server confirmed the deletion
         setPresets((prev) => {
           const newPresets = { ...prev };

@@ -1,4 +1,5 @@
 import { Modal, Stack, Text, Group, Tabs, rem } from '@mantine/core';
+import { apiFetch } from '../../services/api';
 
 import { useEffect, useState } from 'react';
 
@@ -45,11 +46,11 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
     const fetchAll = async () => {
       try {
         const [bg, amb, sb] = await Promise.all([
-          fetch('/backgroundMusic', { credentials: 'include' }).then((r) => r.json()),
+          apiFetch<SoundEntry[]>('/backgroundMusic'),
 
-          fetch('/ambianceSounds', { credentials: 'include' }).then((r) => r.json()),
+          apiFetch<SoundEntry[]>('/ambianceSounds'),
 
-          fetch('/soundboard', { credentials: 'include' }).then((r) => r.json()),
+          apiFetch<SoundEntry[]>('/soundboard'),
         ]);
 
         const toEntry = (s: SoundEntry, cat: string): CreditEntry | null => {

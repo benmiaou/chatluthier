@@ -16,6 +16,7 @@ import { IconLogout, IconLogin, IconUserPlus } from '@tabler/icons-react';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { handleError } from '../../utils/logger';
+import { apiFetch } from '../../services/api';
 
 // Extracted component for pseudo availability status
 interface PseudoAvailabilityStatusProps {
@@ -138,25 +139,14 @@ export function AuthButtons(): React.ReactElement {
 
         const pseudoToCheck = registerPseudo.trim();
 
-        const response = await fetch('/check-pseudo-available', {
-          method: 'POST',
-
-          headers: { 'Content-Type': 'application/json' },
-
-          body: JSON.stringify({ pseudo: pseudoToCheck }),
-
-          credentials: 'include',
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-
+        try {
+          const data = await apiFetch<{ available: boolean }>('/check-pseudo-available', {
+            method: 'POST',
+            body: JSON.stringify({ pseudo: pseudoToCheck }),
+          });
           setPseudoAvailable(() => data.available);
-        } else {
+        } catch {
           // If the endpoint fails, assume pseudo is available for development
-
-          // Pseudo availability check failed, assuming available
-
           setPseudoAvailable(() => true);
         }
       } catch (_error) {

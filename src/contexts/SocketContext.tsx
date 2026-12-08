@@ -120,6 +120,11 @@ export function SocketProvider({
     Array<{ pseudo: string | null; isAnonymous: boolean; id: string }>
   >([]);
   const [participantId, setParticipantId] = useState<string | null>(null);
+  // Refs mirror sessionId/participantId so callbacks (connect chain) can read the
+  // latest values without changing identity — otherwise the mount effect would
+  // re-run on every session change and close the socket.
+  const sessionIdRef = useRef<string | null>(null);
+  const participantIdRef = useRef<string | null>(null);
 
   const clearHeartbeat = () => {
     if (heartbeatRef.current) {
@@ -146,7 +151,7 @@ export function SocketProvider({
         ws.send(
           JSON.stringify({
             type: 'requestStatus',
-            id: sessionId,
+            id: sessionIdRef.current,
             content: {
               type: 'backgroundMusic',
               targetParticipantId: firstParticipantId,
@@ -158,7 +163,7 @@ export function SocketProvider({
         ws.send(
           JSON.stringify({
             type: 'requestStatus',
-            id: sessionId,
+            id: sessionIdRef.current,
             content: {
               type: 'ambiance',
               targetParticipantId: firstParticipantId,
@@ -167,15 +172,17 @@ export function SocketProvider({
         );
       }
     },
-    [sessionId]
+    []
   );
 
   const handleSubscribedMessage = useCallback(
     (data: WsMessage) => {
+      sessionIdRef.current = data.id ?? null;
       setSessionId(data.id ?? null);
       setStatusMessage(`Joined session: ${data.id ?? ''}`);
 
       if (data.participantId) {
+        participantIdRef.current = data.participantId;
         setParticipantId(data.participantId);
         localStorage.setItem('wsParticipantId', data.participantId);
       }
@@ -283,7 +290,7 @@ export function SocketProvider({
   const handleConnectionClose = useCallback(() => {
     setConnected(false);
     setStatusMessage(
-      sessionId
+      sessionIdRef.current
         ? `Session active. Reconnecting to server (${wsHost}:${wsPort})...`
         : `Disconnected. Reconnecting to ${wsHost}:${wsPort}...`
     );
@@ -292,7 +299,7 @@ export function SocketProvider({
     if (shouldReconnectRef.current) {
       reconnectRef.current = setTimeout(() => connectRef.current(), RECONNECT_MS);
     }
-  }, [sessionId]);
+  }, []);
 
   const handleConnectionError = useCallback(() => {
     setStatusMessage(`Connection error to ${wsHost}:${wsPort}. Retrying...`);
@@ -391,7 +398,9 @@ export function SocketProvider({
     // Listen for pseudo updates from AuthContext
     const handlePseudoUpdated = (event: CustomEvent) => {
       const pseudo = event.detail?.pseudo;
-      if (pseudo !== undefined && sessionId && participantId) {
+      const sid = sessionIdRef.current;
+      const pid = participantIdRef.current;
+      if (pseudo !== undefined && sid && pid) {
         // Update local storage
         if (pseudo) {
           localStorage.setItem('userPseudo', pseudo);
@@ -404,8 +413,8 @@ export function SocketProvider({
           wsRef.current.send(
             JSON.stringify({
               type: 'updatePseudo',
-              id: sessionId,
-              participantId: participantId,
+              id: sid,
+              participantId: pid,
               pseudo: pseudo,
             })
           );
@@ -414,7 +423,7 @@ export function SocketProvider({
         // Update local participants state
         setParticipants((prev) =>
           prev.map((p) =>
-            p.id === participantId
+            p.id === pid
               ? {
                   ...p,
                   pseudo: pseudo ?? null,
@@ -438,7 +447,7 @@ export function SocketProvider({
       wsRef.current?.close();
       window.removeEventListener('pseudoUpdated', handlePseudoUpdated as CustomEventListener);
     };
-  }, [connect, sessionId, participantId]);
+  }, [connect]);
 
   const subscribe = useCallback((id: string) => {
     localStorage.setItem('lastJoinId', id);
@@ -470,6 +479,8 @@ export function SocketProvider({
     localStorage.removeItem('lastJoinId');
     localStorage.removeItem('wsParticipantId');
     pendingIdRef.current = null;
+    sessionIdRef.current = null;
+    participantIdRef.current = null;
     setSessionId(null);
     setParticipantId(null);
     setParticipants([]);

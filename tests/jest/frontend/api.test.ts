@@ -182,7 +182,7 @@ describe('api service', () => {
 
       const formData = new FormData();
       await expect(api.apiUpload('/upload', formData)).rejects.toThrow(
-        'Upload /upload failed (413): Payload Too Large'
+        'API /upload failed (413): Payload Too Large'
       );
     });
 
@@ -195,7 +195,7 @@ describe('api service', () => {
 
       const formData = new FormData();
       await expect(api.apiUpload('/upload', formData)).rejects.toThrow(
-        'Upload /upload failed (400): Invalid file format'
+        'API /upload failed (400): Invalid file format'
       );
     });
 
@@ -259,8 +259,54 @@ describe('api service', () => {
 
       const formData = new FormData();
       await expect(api.apiUpload('/upload', formData)).rejects.toThrow(
-        'Upload /upload failed (500): Server error'
+        'API /upload failed (500): Server error'
       );
+    });
+  });
+
+  describe('ApiError', () => {
+    it('carries status and raw body, json() parses JSON bodies', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        text: async () => '{"error":"Sound already exists."}',
+      });
+
+      const err = await api.apiFetch('/add-sound').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(api.ApiError);
+      expect((err as api.ApiError).status).toBe(409);
+      expect((err as api.ApiError).body).toBe('{"error":"Sound already exists."}');
+      expect((err as api.ApiError).json()).toEqual({ error: 'Sound already exists.' });
+      expect((err as Error).message).toContain('409');
+    });
+
+    it('json() returns null for non-JSON bodies', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        text: async () => '<html>Bad Gateway</html>',
+      });
+      const err = await api.apiFetch('/x').catch((e: unknown) => e);
+      expect((err as api.ApiError).json()).toBeNull();
+    });
+
+    it('does not set a JSON content-type on multipart uploads', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ok: true }),
+      });
+      await api.apiUpload('/upload', new FormData());
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+      expect(init.credentials).toBe('include');
+      expect(init.headers).toBeUndefined();
+    });
+
+    it('tolerates empty 200 bodies', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        text: async () => '',
+      });
+      await expect(api.apiFetch('/ping')).resolves.toBeNull();
     });
   });
 });
