@@ -7,8 +7,10 @@
  *
  * Gaps covered here:
  * - refreshToken: payload without pseudo (email fallback, then userId fallback)
- * - isLocalhost `||` operands: hostname localhost / 127.0.0.1 / other host
- * - cookie options: NODE_ENV=production => secure:true, non-localhost => sameSite 'none'
+ * - cookie options derived from the REQUEST PROTOCOL, not NODE_ENV/hostname:
+ *   HTTPS (req.secure or x-forwarded-proto: https) => secure + sameSite 'none',
+ *   plain HTTP => lax + non-secure (pm2 deploys over HTTP; Secure cookies would
+ *   be dropped by browsers and every authed call would fail with 401)
  * - checkSession: expired access token + refresh cookie => 401 token_expired (logger.info path)
  * - logout: token payload with and without userId (`|| 'unknown'`)
  * - register: user dir already exists (skip mkdir), UNIQUE race => 409, other error => 500
@@ -71,18 +73,7 @@ describe('authController cov100 - refreshToken identifier fallback and cookie br
     expect(decodeToken(res.body.accessToken).pseudo).toBe('u-only-id');
   });
 
-  it('uses sameSite lax for hostname 127.0.0.1 (second || operand)', () => {
-    const token = signRefresh({ userId: 'u1', pseudo: 'p' });
-    const req = createMockRequest({ cookies: { refreshToken: token }, hostname: '127.0.0.1' });
-    const res = createMockResponse();
-
-    authController.refreshToken(req, res);
-
-    const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
-    expect(accessCookie.options.sameSite).toBe('lax');
-  });
-
-  it('uses sameSite none for a non-localhost hostname (both || operands false)', () => {
+  it('uses sameSite lax + non-secure cookies on a plain-HTTP request (any hostname)', () => {
     const token = signRefresh({ userId: 'u1', pseudo: 'p' });
     const req = createMockRequest({ cookies: { refreshToken: token }, hostname: 'example.com' });
     const res = createMockResponse();
@@ -91,25 +82,67 @@ describe('authController cov100 - refreshToken identifier fallback and cookie br
 
     const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
     const refreshCookie = res.cookieCalls.find((c) => c.name === 'refreshToken');
-    expect(accessCookie.options.sameSite).toBe('none');
-    expect(refreshCookie.options.sameSite).toBe('none');
+    expect(accessCookie.options.sameSite).toBe('lax');
+    expect(accessCookie.options.secure).toBe(false);
+    expect(refreshCookie.options.sameSite).toBe('lax');
+    expect(refreshCookie.options.secure).toBe(false);
   });
 
-  it('sets secure cookies when NODE_ENV=production', () => {
+  it('uses sameSite none + secure cookies when the request arrived over HTTPS (req.secure)', () => {
+    const token = signRefresh({ userId: 'u1', pseudo: 'p' });
+    const req = createMockRequest({
+      cookies: { refreshToken: token },
+      hostname: 'example.com',
+      secure: true,
+    });
+    const res = createMockResponse();
+
+    authController.refreshToken(req, res);
+
+    const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
+    const refreshCookie = res.cookieCalls.find((c) => c.name === 'refreshToken');
+    expect(accessCookie.options.sameSite).toBe('none');
+    expect(accessCookie.options.secure).toBe(true);
+    expect(refreshCookie.options.sameSite).toBe('none');
+    expect(refreshCookie.options.secure).toBe(true);
+  });
+
+  it('treats x-forwarded-proto: https (TLS-terminating proxy) as a secure request', () => {
+    const token = signRefresh({ userId: 'u1', pseudo: 'p' });
+    const req = createMockRequest({
+      cookies: { refreshToken: token },
+      hostname: 'example.com',
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    const res = createMockResponse();
+
+    authController.refreshToken(req, res);
+
+    const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
+    expect(accessCookie.options.secure).toBe(true);
+    expect(accessCookie.options.sameSite).toBe('none');
+  });
+
+  it('regression: NODE_ENV=production over plain HTTP must NOT set Secure (pm2 serves HTTP; Secure cookies get dropped by browsers => 401 on every authed call)', () => {
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
     try {
       const token = signRefresh({ userId: 'u1', pseudo: 'p' });
-      const req = createMockRequest({ cookies: { refreshToken: token }, hostname: 'localhost' });
+      const req = createMockRequest({
+        cookies: { refreshToken: token },
+        hostname: 'example.com',
+        headers: { 'x-forwarded-proto': 'http' },
+      });
       const res = createMockResponse();
 
       authController.refreshToken(req, res);
 
       const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
       const refreshCookie = res.cookieCalls.find((c) => c.name === 'refreshToken');
-      expect(accessCookie.options.secure).toBe(true);
-      expect(refreshCookie.options.secure).toBe(true);
+      expect(accessCookie.options.secure).toBe(false);
+      expect(refreshCookie.options.secure).toBe(false);
       expect(accessCookie.options.sameSite).toBe('lax');
+      expect(refreshCookie.options.sameSite).toBe('lax');
     } finally {
       process.env.NODE_ENV = prevEnv;
     }
@@ -360,33 +393,12 @@ describe('authController cov100 - login cookie branches', () => {
     });
   }
 
-  it('sets sameSite none + secure cookies in production for a non-localhost host', async () => {
-    await setupExistingUser();
-    const prevEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    try {
-      const req = createMockRequest({
-        body: { pseudo: 'LoginUser', password: PASSWORD },
-        hostname: 'example.com',
-      });
-      const res = createMockResponse();
-
-      await authController.loginWithPseudo(req, res);
-
-      expect(res.statusCode).toBe(200);
-      const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
-      expect(accessCookie.options.secure).toBe(true);
-      expect(accessCookie.options.sameSite).toBe('none');
-    } finally {
-      process.env.NODE_ENV = prevEnv;
-    }
-  });
-
-  it('sets sameSite lax + non-secure cookies in development for 127.0.0.1', async () => {
+  it('sets sameSite none + secure cookies when the login request arrived over HTTPS', async () => {
     await setupExistingUser();
     const req = createMockRequest({
       body: { pseudo: 'LoginUser', password: PASSWORD },
-      hostname: '127.0.0.1',
+      hostname: 'example.com',
+      secure: true,
     });
     const res = createMockResponse();
 
@@ -395,9 +407,35 @@ describe('authController cov100 - login cookie branches', () => {
     expect(res.statusCode).toBe(200);
     const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
     const refreshCookie = res.cookieCalls.find((c) => c.name === 'refreshToken');
-    expect(accessCookie.options.secure).toBe(false);
-    expect(accessCookie.options.sameSite).toBe('lax');
-    expect(refreshCookie.options.sameSite).toBe('lax');
+    expect(accessCookie.options.secure).toBe(true);
+    expect(accessCookie.options.sameSite).toBe('none');
+    expect(refreshCookie.options.secure).toBe(true);
+    expect(refreshCookie.options.sameSite).toBe('none');
+  });
+
+  it('regression: login over plain HTTP sets non-secure lax cookies even when NODE_ENV=production (Secure cookies are dropped on HTTP => 401 on all authed calls)', async () => {
+    await setupExistingUser();
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const req = createMockRequest({
+        body: { pseudo: 'LoginUser', password: PASSWORD },
+        hostname: '192.168.1.10',
+      });
+      const res = createMockResponse();
+
+      await authController.loginWithPseudo(req, res);
+
+      expect(res.statusCode).toBe(200);
+      const accessCookie = res.cookieCalls.find((c) => c.name === 'accessToken');
+      const refreshCookie = res.cookieCalls.find((c) => c.name === 'refreshToken');
+      expect(accessCookie.options.secure).toBe(false);
+      expect(accessCookie.options.sameSite).toBe('lax');
+      expect(refreshCookie.options.secure).toBe(false);
+      expect(refreshCookie.options.sameSite).toBe('lax');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
   });
 
   it('login with rememberMe issues a 365d refresh token', async () => {

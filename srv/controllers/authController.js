@@ -11,6 +11,25 @@ async function verifyjwt(accessToken) {
   return jwt.verify(accessToken, accessTokenSecret);
 }
 
+// Cookie attributes must reflect the ACTUAL request protocol, not NODE_ENV or
+// the hostname: the app is deployed via pm2 over plain HTTP, where `Secure`
+// cookies are silently dropped by browsers (every authenticated call then
+// fails with 401 "Authentication required.") and SameSite=None without Secure
+// is rejected outright. Same-origin deployments (express serves dist/ in prod,
+// vite proxies /api in dev) work with SameSite=Lax over HTTP.
+function cookieAttrs(req) {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const isSecure =
+    req.secure === true ||
+    (typeof forwardedProto === 'string' && forwardedProto.split(',')[0].trim() === 'https');
+  return {
+    httpOnly: true,
+    secure: isSecure,
+    sameSite: isSecure ? 'none' : 'lax',
+    path: '/',
+  };
+}
+
 function refreshToken(req, res) {
   // Check for refresh token in cookies first, then in request body
   let refreshToken = req.cookies.refreshToken;
@@ -47,24 +66,13 @@ function refreshToken(req, res) {
       { expiresIn: '7d' }
     );
 
-    // For localhost development, use lax sameSite and non-secure cookies
-    // In production, use secure cookies with sameSite=none
-    const isLocalhost = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
-    const isDevelopment = process.env.NODE_ENV !== 'production';
-
     res.cookie('accessToken', accessToken, {
-      httpOnly: true,
-      secure: isDevelopment ? false : true, // Secure only in production
-      sameSite: isLocalhost ? 'lax' : 'none', // Lax for localhost, none for production
+      ...cookieAttrs(req),
       maxAge: 24 * 60 * 60 * 1000, // 24 hours in milliseconds
-      path: '/',
     });
     res.cookie('refreshToken', newRefreshToken, {
-      httpOnly: true,
-      secure: isDevelopment ? false : true, // Secure only in production
-      sameSite: isLocalhost ? 'lax' : 'none', // Lax for localhost, none for production
+      ...cookieAttrs(req),
       maxAge: 365 * 24 * 60 * 60 * 1000, // 365 days in milliseconds
-      path: '/',
     });
     return res.json({ accessToken });
   } catch (error) {
@@ -127,10 +135,9 @@ function logout(req, res) {
   }
   logger.access(userId, 'LOGOUT');
   // Must match the attributes used when setting the cookies, otherwise some
-  // browsers refuse to clear them (secure mismatch in development).
-  const isDevelopment = process.env.NODE_ENV !== 'production';
-  res.clearCookie('accessToken', { httpOnly: true, secure: !isDevelopment, path: '/' });
-  res.clearCookie('refreshToken', { httpOnly: true, secure: !isDevelopment, path: '/' });
+  // browsers refuse to clear them (secure mismatch).
+  res.clearCookie('accessToken', cookieAttrs(req));
+  res.clearCookie('refreshToken', cookieAttrs(req));
   return res.json({ message: 'Logged out successfully' });
 }
 
@@ -318,24 +325,13 @@ async function loginWithPseudo(req, res) {
       rememberMe,
     });
 
-    // For localhost development, use lax sameSite and non-secure cookies
-    // In production, use secure cookies with sameSite=none
-    const isLocalhost = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
-    const isDevelopment = process.env.NODE_ENV !== 'production';
-
     res.cookie('accessToken', accessToken, {
-      httpOnly: true,
-      secure: isDevelopment ? false : true, // Secure only in production
-      sameSite: isLocalhost ? 'lax' : 'none', // Lax for localhost, none for production
+      ...cookieAttrs(req),
       maxAge: 24 * 60 * 60 * 1000, // 24 hours in milliseconds
-      path: '/',
     });
     res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: isDevelopment ? false : true, // Secure only in production
-      sameSite: isLocalhost ? 'lax' : 'none', // Lax for localhost, none for production
+      ...cookieAttrs(req),
       maxAge: rememberMe ? 365 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000, // 365 days or 7 days in milliseconds
-      path: '/',
     });
 
     return res.json({ userId: user.id, pseudo: user.pseudo, isAdmin: user.is_admin });
