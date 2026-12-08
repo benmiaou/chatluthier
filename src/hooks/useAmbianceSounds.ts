@@ -47,8 +47,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       const merged = main.map((s) => {
         const u = userSounds.find((us) => us.filename === s.filename);
         const base = u ? { ...s, ...u } : s;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return { ...base, name: base.name ?? (base as any).display_name ?? base.filename };
+        return { ...base, name: base.name ?? base.display_name ?? base.filename };
       });
 
       const newBars: AmbianceBar[] = merged

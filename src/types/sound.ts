@@ -30,8 +30,7 @@ export function bgMatchesCategoryAndContext(
     return allContext && allCategory;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (sound.contexts as any[]).some(([cat, scene]: [string, string]) => {
+  return (sound.contexts as unknown as [string, string][]).some(([cat, scene]) => {
     const categoryMatch = allCategory || cat === category;
     const contextMatch = allContext || scene.toLowerCase() === context.toLowerCase();
     return categoryMatch && contextMatch;
@@ -43,8 +42,7 @@ export function bgScenes(sound: Sound): string[] {
   if (!sound.contexts?.length) {
     return [];
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (sound.contexts as any[]).map(([, scene]: [string, string]) => scene);
+  return (sound.contexts as unknown as [string, string][]).map(([, scene]) => scene);
 }
 
 export type SoundCategory = 'background' | 'ambiance' | 'soundboard';

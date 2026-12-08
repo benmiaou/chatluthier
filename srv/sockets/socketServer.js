@@ -9,22 +9,7 @@ const participantToWs = new Map(); // Map of participantId -> WebSocket connecti
 const sessionLeaders = new Map(); // Map of sessionId -> leaderParticipantId
 const sessionPlaylists = new Map(); // Map of sessionId -> playlist array
 const sessionCurrentTrackIndex = new Map(); // Map of sessionId -> current track index
-const MAX_MESSAGES_PER_SECOND = 10;
-const messageTimestamps = new Map();
-
-function isRateLimited(clientId) {
-  const now = Date.now();
-  const timestamps = messageTimestamps.get(clientId) || [];
-  const recentTimestamps = timestamps.filter((timestamp) => now - timestamp < 1000);
-
-  if (recentTimestamps.length >= MAX_MESSAGES_PER_SECOND) {
-    return true;
-  }
-
-  recentTimestamps.push(now);
-  messageTimestamps.set(clientId, recentTimestamps);
-  return false;
-}
+const { isRateLimited, forgetRateLimit, clearRateLimits } = require('./rateLimiter');
 
 function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
   // Determine the WebSocket port
@@ -705,9 +690,9 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
         }
       }
       // Clean up the rate-limit bucket for pre-subscribe (socket-keyed) clients
-      messageTimestamps.delete(ws);
+      forgetRateLimit(ws);
       if (connectedId && participantId) {
-        messageTimestamps.delete(`${connectedId}:${participantId}`);
+        forgetRateLimit(`${connectedId}:${participantId}`);
       }
     });
   });
@@ -722,7 +707,7 @@ function _resetStateForTests() {
   sessionLeaders.clear();
   sessionPlaylists.clear();
   sessionCurrentTrackIndex.clear();
-  messageTimestamps.clear();
+  clearRateLimits();
 }
 
 module.exports = { initializeWebSocketServer, wsServer: () => wsServer, _resetStateForTests };

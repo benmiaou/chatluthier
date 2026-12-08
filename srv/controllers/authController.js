@@ -126,8 +126,11 @@ function logout(req, res) {
     // Invalid/expired token — cookies are cleared anyway
   }
   logger.access(userId, 'LOGOUT');
-  res.clearCookie('accessToken', { httpOnly: true, secure: true });
-  res.clearCookie('refreshToken', { httpOnly: true, secure: true });
+  // Must match the attributes used when setting the cookies, otherwise some
+  // browsers refuse to clear them (secure mismatch in development).
+  const isDevelopment = process.env.NODE_ENV !== 'production';
+  res.clearCookie('accessToken', { httpOnly: true, secure: !isDevelopment, path: '/' });
+  res.clearCookie('refreshToken', { httpOnly: true, secure: !isDevelopment, path: '/' });
   return res.json({ message: 'Logged out successfully' });
 }
 

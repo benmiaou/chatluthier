@@ -12,177 +12,25 @@ const logger = require('../utils/logger');
  * This controller replaces the file-based sound controller with SQLite database operations.
  */
 
-// ─── Upload file name sanitization (path traversal + extension whitelist) ─────
+// ─── Upload file name sanitization + category/query helpers (see soundUtils) ──
 
-const ALLOWED_AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.wma']);
-const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
-const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]+$/;
+const {
+  ALLOWED_AUDIO_EXTENSIONS,
+  ALLOWED_IMAGE_EXTENSIONS,
+  sanitizeUploadedFileName,
+  isPathInsideDir,
+  getCategoryIdAndTableName,
+  buildInsertQuery,
+} = require('./soundUtils');
 
-/**
- * Sanitize an uploaded file name so it can never escape the target directory
- * (path traversal) and only carries an allowed extension.
- * Returns null when the name is unsafe.
- */
-function sanitizeUploadedFileName(originalname, allowedExtensions) {
-  if (!originalname || typeof originalname !== 'string') return null;
-  // Reject any name containing a path separator — kills ../../ traversal outright
-  if (/[\\/]/.test(originalname)) return null;
-  const base = path.basename(originalname);
-  if (!base || base === '.' || base === '..' || base.includes('..')) return null;
-  if (base.length > 120) return null;
-  if (!SAFE_FILENAME_RE.test(base)) return null;
-  const ext = path.extname(base).toLowerCase();
-  if (!allowedExtensions.has(ext)) return null;
-  return base;
-}
+// ─── Data access (cache + overrides) lives in srv/database/soundQueries ────────
 
-function isPathInsideDir(filePath, dir) {
-  const resolved = path.resolve(filePath);
-  const resolvedDir = path.resolve(dir);
-  return resolved === resolvedDir || resolved.startsWith(resolvedDir + path.sep);
-}
-
-// ─── In-memory cache for base sound listings (short TTL) ──────────────────────
-// Only the server-default rows are cached; per-user overrides are applied on top
-// afterwards and the mapping creates new objects, so cached rows are never mutated.
-const baseSoundsCache = new Map(); // tableName -> { rows, expiresAt }
-const BASE_SOUNDS_CACHE_TTL_MS = 30_000;
-
-async function getBaseSounds(tableName) {
-  const cached = baseSoundsCache.get(tableName);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.rows;
-  }
-  const rows = await db.query(`SELECT * FROM ${tableName} ORDER BY display_name`);
-  baseSoundsCache.set(tableName, { rows, expiresAt: Date.now() + BASE_SOUNDS_CACHE_TTL_MS });
-  return rows;
-}
-
-function invalidateBaseSoundsCache(tableName) {
-  if (tableName) {
-    baseSoundsCache.delete(tableName);
-  } else {
-    baseSoundsCache.clear();
-  }
-}
-
-async function getData(userId, filename) {
-  const categoryId = config.soundCategories[filename];
-  if (!categoryId) {
-    logger.error('Invalid sound category:', filename);
-    return [];
-  }
-
-  // Map category ID to the correct table
-  let tableName;
-  switch (categoryId) {
-    case 1:
-      tableName = 'ambiance_sounds';
-      break;
-    case 2:
-      tableName = 'background_sounds';
-      break;
-    case 3:
-      tableName = 'soundboard';
-      break;
-    default:
-      logger.error('Invalid category ID:', categoryId);
-      return [];
-  }
-
-  // Get all sounds for this category (including disabled) so edit modals can show and re-enable them
-  const sounds = await getBaseSounds(tableName);
-
-  // If no userId, return server defaults
-  if (!userId) {
-    return await addContextsToSounds(sounds);
-  }
-
-  // Get user-specific overrides
-  return await getUserSoundsWithOverrides(userId, sounds, categoryId);
-}
-
-async function addContextsToSounds(sounds) {
-  // Contexts are now stored as JSON in the sound table, not in separate table
-  return sounds.map((sound) => {
-    let contexts = [];
-
-    try {
-      // Parse the JSON contexts from the database
-      if (sound.contexts) {
-        contexts = JSON.parse(sound.contexts);
-      }
-    } catch (e) {
-      logger.error(`Error parsing contexts for ${sound.filename}:`, e.message);
-    }
-
-    return {
-      filename: sound.filename,
-      display_name: sound.display_name,
-      imageFile: sound.image_file, // Convert image_file to imageFile
-      contexts,
-      credit: sound.credit,
-      isEnabled: Boolean(sound.is_enabled), // Convert 1/0 to true/false
-    };
-  });
-}
-
-async function getUserSoundsWithOverrides(userId, serverSounds, categoryId) {
-  let soundTypeStr;
-  switch (categoryId) {
-    case 1:
-      soundTypeStr = 'ambiance';
-      break;
-    case 2:
-      soundTypeStr = 'background';
-      break;
-    case 3:
-      soundTypeStr = 'soundboard';
-      break;
-    /* istanbul ignore next -- unreachable: getData() is the only caller and only forwards categoryId 1..3 to this private helper */
-    default:
-      return [];
-  }
-
-  // Fetch all user overrides for this category in one query
-  const overrideRows = await db.query(
-    'SELECT sound_id, is_enabled, contexts FROM user_sound_overrides WHERE user_id = ? AND sound_type = ?',
-    [userId, soundTypeStr]
-  );
-  const overrideMap = {};
-  for (const row of overrideRows) {
-    overrideMap[row.sound_id] = row;
-  }
-
-  return serverSounds.map((sound) => {
-    const override = overrideMap[sound.id];
-    let contexts;
-    if (override && override.contexts !== null && override.contexts !== undefined) {
-      try {
-        contexts = JSON.parse(override.contexts);
-      } catch (_) {
-        contexts = [];
-      }
-    } else {
-      try {
-        contexts = sound.contexts ? JSON.parse(sound.contexts) : [];
-      } catch (_) {
-        contexts = [];
-      }
-    }
-    return {
-      filename: sound.filename,
-      display_name: sound.display_name,
-      imageFile: sound.image_file,
-      contexts,
-      credit: sound.credit,
-      isEnabled:
-        override && override.is_enabled !== null
-          ? Boolean(override.is_enabled)
-          : Boolean(sound.is_enabled),
-    };
-  });
-}
+const {
+  BASE_SOUNDS_CACHE_TTL_MS,
+  getBaseSounds,
+  invalidateBaseSoundsCache,
+  getData,
+} = require('../database/soundQueries');
 
 async function deleteSound(req, res) {
   const { soundType, filename } = req.body;
@@ -453,61 +301,6 @@ async function addSound(req, res) {
     logger.error('Error adding sound:', error);
     return res.status(500).json({ error: 'Failed to add sound.' });
   }
-}
-
-function getCategoryIdAndTableName(soundsType) {
-  const categoryId = config.soundCategories[soundsType];
-  if (!categoryId) {
-    return { categoryId: null, tableName: null };
-  }
-
-  let tableName;
-  switch (categoryId) {
-    case 1:
-      tableName = 'ambiance_sounds';
-      break;
-    case 2:
-      tableName = 'background_sounds';
-      break;
-    case 3:
-      tableName = 'soundboard';
-      break;
-    default:
-      return { categoryId: null, tableName: null };
-  }
-
-  return { categoryId, tableName };
-}
-
-function buildInsertQuery(tableName, sound) {
-  const contexts = sound.contexts || [];
-  const contextsJSON = JSON.stringify(contexts);
-  const isEnabled = sound.isEnabled === undefined ? true : sound.isEnabled;
-
-  if (tableName === 'ambiance_sounds' || tableName === 'background_sounds') {
-    const query = `
-      INSERT INTO ${tableName} 
-      (filename, display_name, image_file, credit, contexts, is_enabled) 
-      VALUES (?, ?, ?, ?, ?, ?)
-    `;
-    const params = [
-      sound.filename,
-      sound.display_name,
-      sound.imageFile || null,
-      sound.credit || '',
-      contextsJSON,
-      isEnabled,
-    ];
-    return { query, params };
-  }
-
-  const query = `
-    INSERT INTO ${tableName} 
-    (filename, display_name, credit, contexts, is_enabled) 
-    VALUES (?, ?, ?, ?, ?)
-  `;
-  const params = [sound.filename, sound.display_name, sound.credit || '', contextsJSON, isEnabled];
-  return { query, params };
 }
 
 async function updateMainPlaylist(req, res) {

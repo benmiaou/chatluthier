@@ -13,7 +13,7 @@ import React from 'react';
 // Custom type for EventListener to fix ESLint
 type CustomEventListener = (event: Event) => void;
 
-export type WsMessageType =
+type WsMessageType =
   | 'backgroundMusicChange'
   | 'backgroundMusicStop'
   | 'playSoundboardSound'

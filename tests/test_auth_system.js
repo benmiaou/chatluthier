@@ -3,7 +3,7 @@
  * This test simulates browser behavior and tests the persistent session functionality
  */
 
-const fetch = require('node-fetch');
+// Uses the global fetch (Node.js >= 18)
 const { JSDOM } = require('jsdom');
 
 // Create a mock browser environment to handle cookies properly

@@ -24,19 +24,23 @@ async function runAllTests() {
     process.exit(1);
   }
 
-  // Get all Node.js test files
-  const testFiles = fs
-    .readdirSync(__dirname)
-    .filter(
-      (file) => file.startsWith('test_') && file.endsWith('.js') && file !== 'run_all_tests.js'
-    )
-    .sort();
+  // Legacy integration tests require a LIVE server on localhost:3000 — they are
+  // opt-in via `npm run test:legacy`, not part of the default `npm test`.
+  const runLegacy = process.argv.includes('--legacy');
+  const testFiles = runLegacy
+    ? fs
+        .readdirSync(__dirname)
+        .filter(
+          (file) => file.startsWith('test_') && file.endsWith('.js') && file !== 'run_all_tests.js'
+        )
+        .sort()
+    : [];
 
   if (testFiles.length === 0) {
     console.log('ℹ️  No Node.js integration test files found');
     console.log('\n📊 Test Summary:');
     console.log('   Jest: ✅ PASSED (check coverage/index.html for details)');
-    console.log('   Integration: ℹ️  None configured');
+    console.log('   Integration: ℹ️  skipped (run `npm run test:legacy` with a live server)');
     return;
   }
 

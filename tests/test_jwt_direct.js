@@ -2,7 +2,7 @@
  * Direct JWT verification test to bypass cookie issues
  */
 
-const fetch = require('node-fetch');
+// Uses the global fetch (Node.js >= 18)
 
 async function testJWTDirect() {
   console.log('🔑 Testing direct JWT verification...\n');

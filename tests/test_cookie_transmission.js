@@ -2,7 +2,7 @@
  * Simple test to debug cookie transmission issues
  */
 
-const fetch = require('node-fetch');
+// Uses the global fetch (Node.js >= 18)
 
 async function testCookieTransmission() {
   console.log('🔍 Testing cookie transmission...\n');

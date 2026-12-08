@@ -2,7 +2,7 @@
  * Debug test to verify cookie setting and sending
  */
 
-const fetch = require('node-fetch');
+// Uses the global fetch (Node.js >= 18)
 
 async function testCookieDebug() {
   console.log('🔍 Debugging cookie setting and sending...\n');

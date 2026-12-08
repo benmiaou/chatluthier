@@ -70,7 +70,7 @@ interface UseEditSoundsBaseOptions {
   onSoundsLoaded?: (sounds: SoundEdit[], rawData: BackendSound[]) => void;
 }
 
-export interface EditSoundsBaseReturn {
+interface EditSoundsBaseReturn {
   // State
   sounds: SoundEdit[];
   setSounds: React.Dispatch<React.SetStateAction<SoundEdit[]>>;

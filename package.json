@@ -18,6 +18,7 @@
     "local": "npm run dev",
     "npm:local": "npm run dev",
     "test": "node tests/run_all_tests.js",
+    "test:legacy": "node tests/run_all_tests.js --legacy",
     "test:auth": "node tests/test_auth_system.js",
     "test:cookies": "node tests/test_cookie_transmission.js",
     "test:jwt": "node tests/test_jwt_direct.js",
@@ -31,7 +32,9 @@
     "prepare": "node -e \"if(process.env.NODE_ENV !== 'production') require('husky').install()\"",
     "precommit": "npm run lint && npm run check-format",
     "normalize-sounds": "node scripts/production-normalize.js",
-    "normalize-sounds-safe": "node scripts/production-normalize.js || echo 'Normalization completed with some errors or FFmpeg not available'"
+    "normalize-sounds-safe": "node scripts/production-normalize.js || echo 'Normalization completed with some errors or FFmpeg not available'",
+    "make-admin": "node scripts/makeAdmin.js",
+    "remove-admin": "node scripts/removeAdmin.js"
   },
   "devDependencies": {
     "@babel/preset-env": "^7.29.0",
@@ -56,6 +59,7 @@
     "husky": "^8.0.0",
     "jest": "^30.3.0",
     "jest-environment-jsdom": "^30.3.0",
+    "jsdom": "^28.1.0",
     "nodemon": "^3.1.4",
     "postcss": "^8.5.6",
     "postcss-preset-mantine": "^1.18.0",
@@ -65,14 +69,11 @@
     "vite": "^6.4.1"
   },
   "dependencies": {
-    "@hello-pangea/dnd": "^18.0.1",
     "@mantine/core": "^8.3.15",
     "@mantine/hooks": "^8.3.15",
     "@mantine/modals": "^8.3.15",
     "@mantine/notifications": "^8.3.15",
     "@sentry/react": "^10.42.0",
-    "@sentry/replay": "^7.116.0",
-    "@sentry/tracing": "^7.120.4",
     "@tabler/icons-react": "^3.36.1",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
@@ -81,10 +82,8 @@
     "dotenv": "^17.3.1",
     "express": "^4.18.2",
     "helmet": "^8.1.0",
-    "jsdom": "^28.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
-    "node-fetch": "^2.7.0",
     "react": "^19.2.4",
     "react-dnd": "^16.0.1",
     "react-dnd-html5-backend": "^16.0.1",

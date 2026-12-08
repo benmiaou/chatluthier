@@ -1,8 +1,8 @@
-import React, { useRef } from 'react';
-import { useDrag, useDrop } from 'react-dnd';
+import React from 'react';
 import { Button } from '@mantine/core';
 import { IconGripVertical } from '@tabler/icons-react';
 import type { Sound } from '../../types/sound';
+import { useDraggableItem } from '../../hooks/useDraggableItem';
 
 function contextToHue(context: string): number {
   let hash = 0;
@@ -31,50 +31,16 @@ export function DraggableSoundButton({
   showDragHandle,
   isActive,
 }: Readonly<DraggableSoundButtonProps>): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null);
   const primaryContext = (sound.contexts?.[0] ?? 'all').toLowerCase();
   const contextKey = primaryContext.replace(/\s+/g, '-');
   const contextHue = contextToHue(primaryContext);
 
-  const [{ isDragging }, drag] = useDrag({
-    type: 'SOUND_BUTTON',
-    item: { index },
-    end: (item, monitor) => {
-      if (monitor.didDrop()) {
-        const dropResult = monitor.getDropResult();
-        if (
-          dropResult &&
-          typeof dropResult === 'object' &&
-          dropResult !== null &&
-          'droppedOn' in dropResult &&
-          typeof dropResult.droppedOn === 'number'
-        ) {
-          onDragEnd(item.index, dropResult.droppedOn);
-        }
-      }
-    },
-    collect: (monitor) => ({
-      isDragging: Boolean(monitor.isDragging()),
-    }),
-  });
-
-  const [, drop] = useDrop({
-    accept: 'SOUND_BUTTON',
-    hover: (draggedItem: { index: number }) => {
-      if (draggedItem.index !== index) {
-        moveItem(draggedItem.index, index);
-        draggedItem.index = index;
-      }
-    },
-    drop: () => ({
-      droppedOn: index,
-    }),
-  });
-
-  const combinedRef = (node: HTMLDivElement | null) => {
-    drop(node);
-    ref.current = node;
-  };
+  const { isDragging, dragHandleRef, combinedRef } = useDraggableItem(
+    'SOUND_BUTTON',
+    index,
+    moveItem,
+    onDragEnd
+  );
 
   return (
     <div
@@ -97,9 +63,7 @@ export function DraggableSoundButton({
     >
       {showDragHandle && (
         <div
-          ref={(node) => {
-            drag(node);
-          }}
+          ref={dragHandleRef}
           className="soundboard-drag-handle"
           style={{
             position: 'absolute',
