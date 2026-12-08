@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { apiFetch } from '../services/api';
+import { EP, withQuery } from '../services/endpoints';
 import { handleError } from '../utils/logger';
 
 interface UseSoundOrderOptions<T> {
@@ -51,7 +52,7 @@ export function useSoundOrder<T>({
     }
     try {
       const data = await apiFetch<{ order?: string[] }>(
-        `/get-sound-order?userId=${userId}&soundType=${soundType}`
+        withQuery(EP.getSoundOrder, { userId, soundType })
       );
       const loadedOrder = data.order || [];
       // keep only filenames that still exist, fallback to current order
@@ -78,7 +79,7 @@ export function useSoundOrder<T>({
         return;
       }
       try {
-        await apiFetch('/save-sound-order', {
+        await apiFetch(EP.saveSoundOrder, {
           method: 'POST',
           body: JSON.stringify({ userId, soundType, order: newOrder }),
         });

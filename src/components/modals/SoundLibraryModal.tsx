@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import type React from 'react';
 import { notifications } from '@mantine/notifications';
 import { apiFetch, apiUpload } from '../../services/api';
+import { EP, withQuery } from '../../services/endpoints';
 import type { SoundCategory } from '../../types/sound';
 import { useEditSoundsBase } from '../../hooks/useEditSoundsBase';
 import { SoundCard, type LibraryMode } from './SoundCard';
@@ -86,7 +87,7 @@ export function SoundLibraryModal({
       isAdmin
         ? `/${SOUNDS_TYPE[cat]}`
         : userId
-          ? `${ENDPOINT[cat]}?userId=${userId}`
+          ? withQuery(ENDPOINT[cat], { userId })
           : ENDPOINT[cat],
     onSoundsLoaded: (_mapped, rawData) => {
       const images: Record<string, string> = {};
@@ -154,7 +155,7 @@ export function SoundLibraryModal({
 
     /* istanbul ignore else -- Save is disabled at dirtyCount 0 and any dirty state yields >= 1 change */
     if (changes.length > 0) {
-      await apiFetch('/update-user-sounds-batch', {
+      await apiFetch(EP.updateUserSoundsBatch, {
         method: 'POST',
         body: JSON.stringify({ userId, soundsType, changes }),
       });
@@ -194,9 +195,9 @@ export function SoundLibraryModal({
       });
       formData.append('fileMapping', JSON.stringify(fileMapping));
 
-      await apiUpload('/update-main-playlist', formData);
+      await apiUpload(EP.updateMainPlaylist, formData);
     } else {
-      await apiFetch('/update-main-playlist', {
+      await apiFetch(EP.updateMainPlaylist, {
         method: 'POST',
         body: JSON.stringify({ soundsType, sounds: updatedSounds }),
       });

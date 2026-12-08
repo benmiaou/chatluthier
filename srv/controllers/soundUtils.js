@@ -93,7 +93,6 @@ function buildInsertQuery(tableName, sound) {
 module.exports = {
   ALLOWED_AUDIO_EXTENSIONS,
   ALLOWED_IMAGE_EXTENSIONS,
-  SAFE_FILENAME_RE,
   sanitizeUploadedFileName,
   isPathInsideDir,
   getCategoryIdAndTableName,

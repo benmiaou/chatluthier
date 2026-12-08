@@ -5,6 +5,7 @@ import { notifications } from '@mantine/notifications';
 import { ContextSelector } from '../audio/ContextSelector';
 import { CATEGORY_LABELS, SOUND_CATEGORIES, SOUNDS_TYPE } from './editSoundsShared';
 import { apiUpload, ApiError } from '../../services/api';
+import { EP } from '../../services/endpoints';
 import type { SoundCategory } from '../../types/sound';
 
 interface AddSoundModalProps {
@@ -61,7 +62,7 @@ export function AddSoundModal({ opened, onClose, onAdded }: AddSoundModalProps):
 
     try {
       try {
-        await apiUpload('/add-sound', formData);
+        await apiUpload(EP.addSound, formData);
       } catch (err: unknown) {
         if (err instanceof ApiError) {
           const errorData = err.json() as { error?: string } | null;

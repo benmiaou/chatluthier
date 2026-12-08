@@ -1,28 +1,4 @@
 /* Session Management Styling */
-.id-management {
-  background-color: var(--main-background-color);
-  border: 1px solid var(--main-background-color-secondary);
-  padding: 20px;
-  margin: 20px;
-  border-radius: 5px;
-  color: var(--main-text);
-}
-
-.id-management h2 {
-  margin-top: 0;
-  margin-bottom: 15px;
-  text-align: center;
-  color: var(--main-text);
-}
-
-.create-id,
-.join-id {
-  margin-bottom: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 #status-message {
   text-align: center;
   color: var(--main-text-info);

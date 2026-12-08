@@ -3,6 +3,9 @@ import { notifications } from '@mantine/notifications';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
 import { apiFetch } from '../services/api';
+import { EP, withQuery } from '../services/endpoints';
+import { fetchMergedSounds } from '../services/sounds';
+import { useAutoLoadSounds } from './useAutoLoadSounds';
 
 const ASSET_PREFIX = '/assets/ambiance/';
 
@@ -39,25 +42,13 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main = await apiFetch<Sound[]>('/ambianceSounds');
-      let userSounds: Sound[] = [];
-      if (userId) {
-        userSounds = await apiFetch<Sound[]>(`/ambianceSounds?userId=${userId}`);
-      }
-      const merged = main.map((s) => {
-        const u = userSounds.find((us) => us.filename === s.filename);
-        const base = u ? { ...s, ...u } : s;
-        return { ...base, name: base.name ?? base.display_name ?? base.filename };
+      const merged = await fetchMergedSounds(userId, EP.ambianceSounds);
+      const newBars: AmbianceBar[] = merged.map((sound) => {
+        const audio = new Audio(`${ASSET_PREFIX}${sound.filename}`);
+        audio.loop = true;
+        audio.volume = 0;
+        return { sound, volume: 0, audio };
       });
-
-      const newBars: AmbianceBar[] = merged
-        .filter((s) => s.isEnabled !== false)
-        .map((sound) => {
-          const audio = new Audio(`${ASSET_PREFIX}${sound.filename}`);
-          audio.loop = true;
-          audio.volume = 0;
-          return { sound, volume: 0, audio };
-        });
 
       barsRef.current = newBars;
       setBars(newBars);
@@ -66,20 +57,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
     }
   }, [userId]);
 
-  useEffect(() => {
-    const load = async () => {
-      await loadSounds();
-    };
-    load();
-  }, [loadSounds]);
-
-  useEffect(() => {
-    const handler = () => {
-      loadSounds().catch(() => {});
-    };
-    window.addEventListener('soundsUpdated', handler);
-    return () => window.removeEventListener('soundsUpdated', handler);
-  }, [loadSounds]);
+  useAutoLoadSounds(loadSounds);
 
   // ─── Volume control ───────────────────────────────────────────────────────
 
@@ -164,7 +142,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
     }
     try {
       const data = await apiFetch<{ presets?: Record<string, Record<string, number>> }>(
-        `/load-presets?userId=${userId}`
+        withQuery(EP.loadPresets, { userId })
       );
       setPresets(data?.presets ?? {});
     } catch {
@@ -179,7 +157,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       }
       const status = getStatus();
       try {
-        await apiFetch('/save-preset', {
+        await apiFetch(EP.savePreset, {
           method: 'POST',
           body: JSON.stringify({ userId, presetName: name, presetData: status }),
         });
@@ -213,7 +191,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
         return;
       }
       try {
-        await apiFetch('/delete-preset', {
+        await apiFetch(EP.deletePreset, {
           method: 'POST',
           body: JSON.stringify({ userId, presetName: name }),
         });

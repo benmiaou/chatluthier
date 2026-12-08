@@ -18,6 +18,7 @@ import type React from 'react';
 import { notifications } from '@mantine/notifications';
 import { formatRelativeDate } from '../../utils/formatRelativeDate';
 import { apiFetch } from '../../services/api';
+import { EP } from '../../services/endpoints';
 import { CATEGORY_LABELS } from './editSoundsShared';
 import type { SoundCategory } from '../../types/sound';
 
@@ -62,7 +63,7 @@ export function ReviewRequestsModal({
   const fetchRequests = useCallback(async () => {
     setLoading(() => true);
     try {
-      const data = await apiFetch<SoundRequest[]>('/get-requests');
+      const data = await apiFetch<SoundRequest[]>(EP.getRequests);
       setRequests(() => (Array.isArray(data) ? data : []));
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -83,7 +84,7 @@ export function ReviewRequestsModal({
 
   const closeRequest = async (requestId: number) => {
     try {
-      await apiFetch('/close-request', {
+      await apiFetch(EP.closeRequest, {
         method: 'POST',
         body: JSON.stringify({ requestId: requestId }),
       });

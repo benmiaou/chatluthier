@@ -7,6 +7,8 @@ module.exports = {
     {
       displayName: 'backend',
       testEnvironment: 'node',
+      // Default test secrets (CI has no .env / srv/Tokens) — see the file header.
+      setupFiles: ['<rootDir>/tests/jest/setupBackend.js'],
       testMatch: [
         '<rootDir>/tests/jest/unit/**/*.test.js',
         '<rootDir>/tests/jest/integration/**/*.test.js',

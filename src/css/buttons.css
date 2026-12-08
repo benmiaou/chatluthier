@@ -71,13 +71,6 @@ button:active {
   max-width: 100%;
 }
 
-/* Ensure the draggable container takes full width */
-.soundboard-button-container {
-  width: 100%;
-  padding: 0;
-  margin: 0;
-}
-
 /* Style for the drag handle */
 .soundboard-drag-handle {
   cursor: grab;
@@ -90,13 +83,6 @@ button:active {
   cursor: grabbing;
 }
 
-/* Style for the drag handle icon */
-.soundboard-drag-icon {
-  margin-right: 4px;
-  color: var(--mantine-color-dimmed);
-  cursor: grab;
-}
-
 .soundboard-button:hover {
   background-color: var(--main-button-hover-color);
 }
@@ -106,52 +92,19 @@ button:active {
 }
 
 /* Success button (green) */
-.mantine-Button-root[data-color='green'],
-button.button-success {
+.mantine-Button-root[data-color='green'] {
   background-color: #2e7d32;
   color: white;
 }
 
-.mantine-Button-root[data-color='green']:hover,
-button.button-success:hover {
+.mantine-Button-root[data-color='green']:hover {
   background-color: #1b5e20;
-}
-
-.update-button {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 5px;
-  background-color: var(--main-button-active-color);
-  color: var(--main-text);
-  cursor: pointer;
-  font-size: 16px;
-  transition: background-color 0.3s;
-}
-
-.update-button:hover {
-  background-color: var(--main-button-active-color-hover);
-}
-
-.text-input {
-  font-family: var(--fontfamilly);
-  padding: 10px;
-  width: 200px;
-  margin-right: 10px;
-  border-radius: 5px;
-  border: 1px solid var(--main-background-color);
-  background-color: var(--main-background-color-secondary);
-  color: var(--main-text);
-}
-
-.text-input::placeholder {
-  color: var(--main-text-placeholder);
 }
 
 /* GLOBAL DROPDOWN/SELECT STYLING - ALL USE MAIN BUTTON COLORS */
 select,
 .mantine-Select-root,
-.mantine-Select-input,
-.selector-primary {
+.mantine-Select-input {
   font-family: var(--fontfamilly);
   background-color: var(--main-button-color);
   color: var(--main-text);
@@ -167,8 +120,7 @@ select,
 /* Hover state for ALL dropdowns */
 select:hover,
 .mantine-Select-root:hover,
-.mantine-Select-input:hover,
-.selector-primary:hover {
+.mantine-Select-input:hover {
   background-color: var(--main-button-hover-color);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
@@ -176,16 +128,14 @@ select:hover,
 /* Focus state for ALL dropdowns */
 select:focus,
 .mantine-Select-root:focus,
-.mantine-Select-input:focus,
-.selector-primary:focus {
+.mantine-Select-input:focus {
   outline: none;
   box-shadow: 0 0 0 2px rgba(146, 58, 58, 0.3);
 }
 
 /* Dropdown options - dark background with light text */
 select option,
-.mantine-Select-dropdown,
-.selector-primary option {
+.mantine-Select-dropdown {
   background-color: var(--main-background-color);
   color: var(--main-text);
   font-family: var(--fontfamilly);
@@ -203,12 +153,6 @@ select option,
 
 .soundboard-title {
   letter-spacing: 0.08em;
-}
-
-.soundboard-toolbar {
-  padding: 8px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--main-background-color-transparency) 78%, transparent);
 }
 
 .soundboard-volume-control {
@@ -299,10 +243,6 @@ select option,
 }
 
 @media (max-width: 768px) {
-  .soundboard-toolbar {
-    padding: 10px;
-  }
-
   .soundboard-volume-control {
     margin-left: 0;
   }
@@ -329,73 +269,4 @@ select option,
 .mantine-Select-item[data-selected] {
   background-color: var(--main-button-active-color);
   color: white;
-}
-
-.close-button {
-  color: var(--main-button-color);
-  position: absolute;
-  top: 10px;
-  right: 20px;
-  font-size: 28px;
-  font-weight: bold;
-  cursor: pointer;
-  z-index: 1001;
-}
-
-.close-button:hover,
-.close-button:focus {
-  color: var(--main-button-hover-color);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-/* Music Mode Styles */
-.music-mode-container {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background-color: var(--main-background-color-secondary);
-  border: 2px solid var(--main-border);
-  border-radius: 10px;
-  padding: 15px 20px;
-  margin: 20px 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.music-mode-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.music-mode-label {
-  font-family: var(--fontfamilly);
-  font-size: 16px;
-  color: var(--main-text);
-  font-weight: bold;
-}
-
-.music-mode-display {
-  font-family: var(--fontfamilly);
-  font-size: 18px;
-  color: var(--main-button-active-color);
-  font-weight: bold;
-  padding: 5px 12px;
-  background-color: var(--main-background-color);
-  border: 2px solid var(--main-button-active-color);
-  border-radius: 6px;
-  min-width: 120px;
-  text-align: center;
-}
-
-.music-mode-toggle {
-  min-width: 180px;
-  font-size: 14px;
-  padding: 12px 20px;
-  transition: all 0.3s ease;
-}
-
-.music-mode-toggle:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }

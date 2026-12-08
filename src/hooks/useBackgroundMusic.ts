@@ -3,7 +3,9 @@ import { AudioPlayer, precacheAudio } from './useAudioPlayer';
 import type { Sound } from '../types/sound';
 import { BackgroundMusicCategories, bgMatchesCategoryAndContext } from '../types/sound';
 import { handleError } from '../utils/logger';
-import { apiFetch } from '../services/api';
+import { EP } from '../services/endpoints';
+import { fetchMergedSounds } from '../services/sounds';
+import { useAutoLoadSounds } from './useAutoLoadSounds';
 
 const ASSET_PREFIX = '/assets/background/';
 
@@ -82,20 +84,7 @@ export function useBackgroundMusic(
   // Load sounds
   const loadSounds = useCallback(async () => {
     try {
-      const main = await apiFetch<Sound[]>('/backgroundMusic');
-      let userSounds: Sound[] = [];
-      if (userId) {
-        userSounds = await apiFetch<Sound[]>(`/backgroundMusic?userId=${userId}`);
-      }
-
-      const merged = main
-        .map((s) => {
-          const u = userSounds.find((us) => us.filename === s.filename);
-          const base = u ? { ...s, ...u } : s;
-          return { ...base, name: base.name ?? base.display_name ?? base.filename };
-        })
-        .filter((s) => s.isEnabled !== false);
-
+      const merged = await fetchMergedSounds(userId, EP.backgroundMusic);
       setSounds(merged);
       precacheAudio(merged.filter((s) => s.filename).map((s) => `${ASSET_PREFIX}${s.filename}`));
     } catch (error) {
@@ -103,20 +92,7 @@ export function useBackgroundMusic(
     }
   }, [userId]);
 
-  useEffect(() => {
-    const load = async () => {
-      await loadSounds();
-    };
-    load();
-  }, [loadSounds]);
-
-  useEffect(() => {
-    const handler = () => {
-      loadSounds().catch(() => {});
-    };
-    window.addEventListener('soundsUpdated', handler);
-    return () => window.removeEventListener('soundsUpdated', handler);
-  }, [loadSounds]);
+  useAutoLoadSounds(loadSounds);
 
   // Progress bar
   const startProgressTracking = () => {

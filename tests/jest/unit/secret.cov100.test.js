@@ -27,6 +27,21 @@ const loadSecrets = require('../../../srv/config/secret');
 const ENV_KEYS = ['ACCESS_TOKEN_SECRET', 'REFRESH_TOKEN_SECRET'];
 let savedEnv;
 
+// srv/Tokens is gitignored and absent in CI — mock it instead of reading the real file.
+const TOKENS_PATH = path.join(__dirname, '..', '..', '..', 'srv', 'Tokens');
+const FILE_SECRETS = {
+  ACCESS_TOKEN_SECRET: 'file-access-secret',
+  REFRESH_TOKEN_SECRET: 'file-refresh-secret',
+};
+
+function mockTokensFile() {
+  const actualFs = jest.requireActual('fs');
+  jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+    if (String(p) === TOKENS_PATH) return JSON.stringify(FILE_SECRETS);
+    return actualFs.readFileSync(p, ...rest);
+  });
+}
+
 beforeEach(() => {
   savedEnv = {};
   for (const k of ENV_KEYS) {
@@ -59,27 +74,31 @@ describe('secret.js - environment variable branch', () => {
   it('falls back to the Tokens file when only ACCESS_TOKEN_SECRET is set (refresh missing)', () => {
     process.env.ACCESS_TOKEN_SECRET = 'env-access-only';
     // REFRESH_TOKEN_SECRET unset -> condition false on 2nd operand
+    mockTokensFile();
     const secrets = loadSecrets();
-    // srv/Tokens exists in the repo, so the file fallback succeeds
-    expect(secrets.accessTokenSecret).toBeDefined();
-    expect(secrets.refreshTokenSecret).toBeDefined();
+    expect(secrets).toEqual({
+      accessTokenSecret: FILE_SECRETS.ACCESS_TOKEN_SECRET,
+      refreshTokenSecret: FILE_SECRETS.REFRESH_TOKEN_SECRET,
+    });
   });
 
   it('falls back to the Tokens file when only REFRESH_TOKEN_SECRET is set (access missing)', () => {
     process.env.REFRESH_TOKEN_SECRET = 'env-refresh-only';
     // ACCESS_TOKEN_SECRET unset -> condition false on 1st operand
+    mockTokensFile();
     const secrets = loadSecrets();
-    expect(secrets.accessTokenSecret).toBeDefined();
-    expect(secrets.refreshTokenSecret).toBeDefined();
+    expect(secrets).toEqual({
+      accessTokenSecret: FILE_SECRETS.ACCESS_TOKEN_SECRET,
+      refreshTokenSecret: FILE_SECRETS.REFRESH_TOKEN_SECRET,
+    });
   });
 
   it('reads and parses the srv/Tokens file when no env vars are set', () => {
-    const tokensPath = path.join(__dirname, '..', '..', '..', 'srv', 'Tokens');
-    const raw = JSON.parse(fs.readFileSync(tokensPath, 'utf8'));
+    mockTokensFile();
     const secrets = loadSecrets();
     expect(secrets).toEqual({
-      accessTokenSecret: raw.ACCESS_TOKEN_SECRET,
-      refreshTokenSecret: raw.REFRESH_TOKEN_SECRET,
+      accessTokenSecret: FILE_SECRETS.ACCESS_TOKEN_SECRET,
+      refreshTokenSecret: FILE_SECRETS.REFRESH_TOKEN_SECRET,
     });
   });
 });

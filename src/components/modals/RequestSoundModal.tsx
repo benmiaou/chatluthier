@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { CATEGORY_LABELS, SOUND_CATEGORIES, SOUNDS_TYPE } from './editSoundsShared';
 import { apiFetch } from '../../services/api';
+import { EP } from '../../services/endpoints';
 import type { SoundCategory } from '../../types/sound';
 interface RequestSoundModalProps {
   opened: boolean;
@@ -38,7 +39,7 @@ export function RequestSoundModal({
     }
     setLoading(true);
     try {
-      await apiFetch('/request-sound', {
+      await apiFetch(EP.requestSound, {
         method: 'POST',
         body: JSON.stringify({
           category: SOUNDS_TYPE[category],

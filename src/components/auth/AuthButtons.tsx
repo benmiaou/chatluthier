@@ -17,6 +17,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { handleError } from '../../utils/logger';
 import { apiFetch } from '../../services/api';
+import { EP } from '../../services/endpoints';
 
 // Extracted component for pseudo availability status
 interface PseudoAvailabilityStatusProps {
@@ -140,7 +141,7 @@ export function AuthButtons(): React.ReactElement {
         const pseudoToCheck = registerPseudo.trim();
 
         try {
-          const data = await apiFetch<{ available: boolean }>('/check-pseudo-available', {
+          const data = await apiFetch<{ available: boolean }>(EP.checkPseudoAvailable, {
             method: 'POST',
             body: JSON.stringify({ pseudo: pseudoToCheck }),
           });

@@ -10,6 +10,7 @@ import {
 import React from 'react';
 import { handleError } from '../utils/logger';
 import { apiFetch, ApiError } from '../services/api';
+import { EP } from '../services/endpoints';
 
 interface AuthState {
   isSignedIn: boolean;
@@ -84,7 +85,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
             userPicture?: string;
             isAdmin?: boolean;
             error?: string;
-          }>('/check-session');
+          }>(EP.checkSession);
 
           if (data.isSignedIn) {
             setAuth({
@@ -99,7 +100,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
         } catch (_sessionErr) {
           // If session check fails, try to refresh the token
           try {
-            await apiFetch('/refresh-token', { method: 'POST' });
+            await apiFetch(EP.refreshToken, { method: 'POST' });
 
             // After successful refresh, try session check again
             const retryData = await apiFetch<{
@@ -109,7 +110,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
               pseudo?: string;
               userPicture?: string;
               isAdmin?: boolean;
-            }>('/check-session');
+            }>(EP.checkSession);
 
             if (retryData.isSignedIn) {
               setAuth({
@@ -154,7 +155,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       async () => {
         try {
           // apiFetch throws ApiError on non-2xx — treat any failure as "sign out"
-          await apiFetch('/refresh-token', { method: 'POST' });
+          await apiFetch(EP.refreshToken, { method: 'POST' });
         } catch (err: unknown) {
           handleError(err, 'AuthContext.tokenRefresh');
           signOut();
@@ -175,7 +176,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
         pseudo: string;
         isAdmin: boolean;
         userPicture?: string;
-      }>('/login', {
+      }>(EP.login, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pseudo, password: _password, rememberMe }),
@@ -205,7 +206,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
     async (pseudo: string, password: string, secretQuestion: string, secretAnswer: string) => {
       let data: { pseudo: string; userId: string; userPicture?: string };
       try {
-        data = await apiFetch('/register', {
+        data = await apiFetch(EP.register, {
           method: 'POST',
           body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer }),
         });
@@ -238,7 +239,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
   const requestPasswordReset = useCallback(
     async (pseudo: string, secretAnswer: string, newPassword: string) => {
       try {
-        return await apiFetch<void>('/request-password-reset', {
+        return await apiFetch<void>(EP.requestPasswordReset, {
           method: 'POST',
           body: JSON.stringify({ pseudo, secretAnswer, newPassword }),
         });
@@ -255,7 +256,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
   const getSecretQuestion = useCallback(async (pseudo: string) => {
     try {
-      return await apiFetch<{ secretQuestion: string }>('/get-secret-question', {
+      return await apiFetch<{ secretQuestion: string }>(EP.getSecretQuestion, {
         method: 'POST',
         body: JSON.stringify({ pseudo }),
       });

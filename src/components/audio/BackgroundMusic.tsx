@@ -21,6 +21,7 @@ import {
 } from '@tabler/icons-react';
 import { useBackgroundMusic } from '../../hooks/useBackgroundMusic';
 import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
+import { dispatchSocketMessage } from '../../utils/socketDispatch';
 import { useState, useCallback, useEffect } from 'react';
 import type React from 'react';
 import { SETTINGS } from '../../constants/settings';
@@ -309,10 +310,7 @@ export function BackgroundMusic({
         leaderStatus: (c) => handleLeaderStatus(c as { isLeader: boolean; leaderId?: string }),
       };
 
-      const handler = handlers[msg.type];
-      if (handler) {
-        handler(msg.content);
-      }
+      dispatchSocketMessage(msg, handlers);
     });
   }, [
     addMessageHandler,

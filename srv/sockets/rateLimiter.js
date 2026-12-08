@@ -29,7 +29,6 @@ function clearRateLimits() {
 }
 
 module.exports = {
-  MAX_MESSAGES_PER_SECOND,
   isRateLimited,
   forgetRateLimit,
   clearRateLimits,

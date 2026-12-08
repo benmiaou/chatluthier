@@ -1,4 +1,5 @@
 import type { Sound, SoundCategory } from '../../types/sound';
+import { EP, type Endpoint } from '../../services/endpoints';
 
 // Backend sound data type (raw API response shape)
 export interface BackendSound {
@@ -27,11 +28,11 @@ export const SOUNDS_TYPE: Record<SoundCategory, string> = {
   soundboard: 'soundboard',
 };
 
-// REST endpoint path for each category
-export const ENDPOINT: Record<SoundCategory, string> = {
-  background: '/backgroundMusic',
-  ambiance: '/ambianceSounds',
-  soundboard: '/soundboard',
+// REST endpoint path for each category (from the central EP registry)
+export const ENDPOINT: Record<SoundCategory, Endpoint> = {
+  background: EP.backgroundMusic,
+  ambiance: EP.ambianceSounds,
+  soundboard: EP.soundboard,
 };
 
 export const BACKGROUND_INTENSITY_OPTIONS = ['calm', 'dynamic', 'intense'];

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
-import { apiFetch } from '../services/api';
+import { EP } from '../services/endpoints';
+import { fetchMergedSounds } from '../services/sounds';
+import { useAutoLoadSounds } from './useAutoLoadSounds';
 
 const ASSET_PREFIX = '/assets/soundboard/';
 
@@ -24,37 +26,13 @@ export function useSoundboard(userId: string | null): {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main = await apiFetch<Sound[]>('/soundboard');
-      let userSounds: Sound[] = [];
-      if (userId) {
-        userSounds = await apiFetch<Sound[]>(`/soundboard?userId=${userId}`);
-      }
-      const merged = main.map((s) => {
-        const u = userSounds.find((us) => us.filename === s.filename);
-        const base = u ? { ...s, ...u } : s;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return { ...base, name: base.name ?? (base as any).display_name ?? base.filename };
-      });
-      setSounds(merged.filter((s) => s.isEnabled !== false));
+      setSounds(await fetchMergedSounds(userId, EP.soundboard));
     } catch (err) {
       handleError(err, 'useSoundboard.loadSounds');
     }
   }, [userId]);
 
-  useEffect(() => {
-    const load = async () => {
-      await loadSounds();
-    };
-    load();
-  }, [loadSounds]);
-
-  useEffect(() => {
-    const handler = () => {
-      loadSounds().catch(() => {});
-    };
-    window.addEventListener('soundsUpdated', handler);
-    return () => window.removeEventListener('soundsUpdated', handler);
-  }, [loadSounds]);
+  useAutoLoadSounds(loadSounds);
 
   const playSound = useCallback(
     (sound: Sound): void => {

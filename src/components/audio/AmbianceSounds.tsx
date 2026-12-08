@@ -6,6 +6,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useAmbianceSounds } from '../../hooks/useAmbianceSounds';
 import { useSoundOrder } from '../../hooks/useSoundOrder';
 import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
+import { dispatchSocketMessage } from '../../utils/socketDispatch';
 import { showCreditToast } from '../../utils/showCreditToast';
 import { CustomCombobox } from './CustomCombobox';
 import { DraggableSoundBar } from './DraggableSoundBar';
@@ -169,10 +170,7 @@ export function AmbianceSounds({
         },
       };
 
-      const handler = messageHandlers[msg.type as keyof typeof messageHandlers];
-      if (handler) {
-        handler(msg.content);
-      }
+      dispatchSocketMessage(msg, messageHandlers);
     },
     [handleAmbianceStatusUpdate, handleStatusRequest, handleStatusResponse]
   );
