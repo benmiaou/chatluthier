@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Combobox, useCombobox, Button, TextInput } from '@mantine/core';
+import { Combobox, useCombobox, Button, TextInput, type ButtonProps } from '@mantine/core';
 
 interface CustomComboboxProps {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly data: string[];
   readonly placeholder?: string;
-  readonly size?: string;
+  readonly size?: ButtonProps['size'];
 }
 
 export function CustomCombobox({

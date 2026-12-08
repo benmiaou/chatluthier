@@ -1,5 +1,6 @@
 import { notifications } from '@mantine/notifications';
 import { SETTINGS } from '../constants/settings';
+import { sanitizeCreditHtml } from './sanitizeHtml';
 
 /**
  * Queue for credit notifications on mobile to avoid overlap
@@ -13,14 +14,12 @@ let isShowingCredit = false;
  * On desktop: displays normally at top-right
  */
 export function showCreditToast(soundName: string, _creditHtml: string): void {
-  // Fix HTML by adding missing security attributes to links and proper structure
-  let fixedCredit = _creditHtml.replaceAll(
-    /<a\s+href="([^"]+)">/g,
-    '<a target="_blank" rel="noopener noreferrer" href="$1">'
-  );
+  // Sanitize the credit HTML (user-editable metadata) — strips scripts, event
+  // handlers, iframes... and forces target/rel on surviving links.
+  let fixedCredit = sanitizeCreditHtml(_creditHtml);
 
   // Wrap content in proper HTML structure if not already wrapped
-  if (!fixedCredit.startsWith('<p') && !fixedCredit.startsWith('<div')) {
+  if (fixedCredit && !fixedCredit.startsWith('<p') && !fixedCredit.startsWith('<div')) {
     fixedCredit = `<p class="attribution">${fixedCredit}</p>`;
   }
 

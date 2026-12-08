@@ -1,7 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+// execFileSync (no shell) — file paths are passed as arguments, never interpolated
+// into a command string, so file names cannot inject shell metacharacters.
+const { execFileSync } = require('child_process');
 const { promisify } = require('util');
+const logger = require('./logger');
 
 // Load environment variables
 if (process.env.NODE_ENV !== 'production') {
@@ -25,7 +28,7 @@ const UPLOADS_DIR = path.join(__dirname, '../uploads');
 async function normalizeAudio(inputPath, outputPath) {
   return new Promise((resolve, reject) => {
     try {
-      console.log(`Normalizing audio: ${path.basename(inputPath)}`);
+      logger.debug(`Normalizing audio: ${path.basename(inputPath)}`);
 
       // Determine output format based on input file extension
       const ext = path.extname(inputPath).toLowerCase();
@@ -44,13 +47,23 @@ async function normalizeAudio(inputPath, outputPath) {
         formatFlag = '-f asf';
       }
 
-      const command = `${FFMPEG_PATH} -i "${inputPath}" -af "loudnorm=I=${TARGET_LOUDNESS}:TP=${MAX_TRUE_PEAK}:print_format=summary" ${formatFlag} -y "${outputPath}"`;
+      const args = [
+        '-i',
+        inputPath,
+        '-af',
+        `loudnorm=I=${TARGET_LOUDNESS}:TP=${MAX_TRUE_PEAK}:print_format=summary`,
+        ...(formatFlag ? formatFlag.split(' ') : []),
+        '-y',
+        outputPath,
+      ];
 
-      execSync(command, { stdio: 'inherit' });
-      console.log(`✓ Audio normalized: ${path.basename(inputPath)}`);
+      execFileSync(FFMPEG_PATH, args, { stdio: 'inherit' });
+      logger.info(`Audio normalized: ${path.basename(inputPath)}`);
       resolve(true);
     } catch (error) {
-      console.error(`✗ Failed to normalize audio ${path.basename(inputPath)}:`, error.message);
+      logger.error(`Failed to normalize audio ${path.basename(inputPath)}`, {
+        error: error.message,
+      });
       reject(error);
     }
   });
@@ -100,7 +113,7 @@ function cleanupFiles(filePaths) {
         fs.unlinkSync(filePath);
       }
     } catch (error) {
-      console.error(`Failed to cleanup file ${filePath}:`, error.message);
+      logger.error(`Failed to cleanup file ${filePath}`, { error: error.message });
     }
   });
 }
@@ -110,14 +123,12 @@ function cleanupFiles(filePaths) {
  */
 function checkFFmpegAvailable() {
   try {
-    execSync(`${FFMPEG_PATH} -version`, { stdio: 'pipe' });
+    execFileSync(FFMPEG_PATH, ['-version'], { stdio: 'pipe' });
     return true;
   } catch (error) {
-    console.error('❌ FFmpeg not found. Audio normalization will be skipped.');
-    console.error('Install FFmpeg for automatic audio normalization:');
-    console.error('Windows: https://www.gyan.dev/ffmpeg/builds/');
-    console.error('Mac: brew install ffmpeg');
-    console.error('Linux: sudo apt install ffmpeg');
+    logger.warn('FFmpeg not found. Audio normalization will be skipped.', {
+      hint: 'Install FFmpeg (Windows: https://www.gyan.dev/ffmpeg/builds/, Mac: brew install ffmpeg, Linux: sudo apt install ffmpeg)',
+    });
     return false;
   }
 }
@@ -129,5 +140,6 @@ module.exports = {
   normalizeAudio,
   processUploadedAudio,
   cleanupFiles,
+  checkFFmpegAvailable,
   ffmpegAvailable,
 };

@@ -109,6 +109,9 @@ export function SocketProvider({
   const shouldReconnectRef = useRef(true);
   // ID to subscribe to on next open (set by subscribe() when WS isn't ready yet)
   const pendingIdRef = useRef<string | null>(null);
+  // Holds the latest connect() so handleConnectionClose can schedule a reconnect
+  // without referencing connect before its declaration
+  const connectRef = useRef<() => void>(() => {});
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
@@ -287,10 +290,8 @@ export function SocketProvider({
     clearHeartbeat();
 
     if (shouldReconnectRef.current) {
-      // eslint-disable-next-line react-hooks/immutability
-      reconnectRef.current = setTimeout(connect, RECONNECT_MS);
+      reconnectRef.current = setTimeout(() => connectRef.current(), RECONNECT_MS);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
   const handleConnectionError = useCallback(() => {
@@ -336,7 +337,6 @@ export function SocketProvider({
     localStorage.removeItem('pendingParticipantId');
   }, []);
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const connect = useCallback((): void => {
     const ws = new WebSocket(WS_URL);
     wsRef.current = ws;
@@ -375,6 +375,11 @@ export function SocketProvider({
     sendSubscriptionRequest,
     setupHeartbeat,
   ]);
+
+  // Keep the reconnect target up to date with the latest connect callback
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
 
   useEffect(() => {
     // Add a small delay to ensure page is fully loaded before connecting

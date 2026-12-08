@@ -21,7 +21,7 @@ interface BackgroundMusicHook {
   setUserInteracted: (interacted: boolean) => void;
   loadSounds: () => Promise<void>;
   playCategory: (category: BackgroundMusicCategory) => Promise<void>;
-  playSpecificSound: (sound: Sound) => Promise<void>;
+  playSpecificSound: (sound: Sound, startTime?: number) => Promise<void>;
   next: () => void;
   stop: () => void;
   setVolume: (volume: number) => void;
@@ -146,7 +146,7 @@ export function useBackgroundMusic(
   const playSpecificSoundRef = useRef<(sound: Sound, startTime?: number) => Promise<void>>(null);
 
   const playSpecificSound = useCallback(
-    async (sound: Sound, _startTime = 0) => {
+    async (sound: Sound, startTime = 0) => {
       setCurrentSound(sound);
 
       const categories: BackgroundMusicCategory[] = [
@@ -165,36 +165,45 @@ export function useBackgroundMusic(
       }
 
       try {
-        await playerRef.current.play(`${ASSET_PREFIX}${sound.filename}`, volume, () => {
-          const originalCategory = currentCategoryRef.current;
-          const originalContext = context;
+        await playerRef.current.play(
+          `${ASSET_PREFIX}${sound.filename}`,
+          volume,
+          () => {
+            const originalCategory = currentCategoryRef.current;
+            const originalContext = context;
 
-          // Always auto-advance to next track, regardless of session mode
-          setTimeout(() => {
-            if (originalCategory) {
-              const filtered = sounds.filter((s) =>
-                bgMatchesCategoryAndContext(s, originalCategory, originalContext)
-              );
+            // In a session the server drives the playlist (trackEnded → broadcast),
+            // so only auto-advance locally when NOT in a session — otherwise the
+            // track would advance twice (local + server broadcast).
+            if (!sessionIdRef.current) {
+              setTimeout(() => {
+                if (originalCategory) {
+                  const filtered = sounds.filter((s) =>
+                    bgMatchesCategoryAndContext(s, originalCategory, originalContext)
+                  );
 
-              if (filtered.length > 0) {
-                const currentIndex = filtered.findIndex((s) => s.filename === sound.filename);
+                  if (filtered.length > 0) {
+                    const currentIndex = filtered.findIndex((s) => s.filename === sound.filename);
 
-                if (currentIndex >= 0) {
-                  const nextIndex = (currentIndex + 1) % filtered.length;
-                  const nextSound = filtered[nextIndex];
-                  playSpecificSoundRef.current?.(nextSound).catch(() => {});
-                } else {
-                  playSpecificSoundRef.current?.(filtered[0]).catch(() => {});
+                    if (currentIndex >= 0) {
+                      const nextIndex = (currentIndex + 1) % filtered.length;
+                      const nextSound = filtered[nextIndex];
+                      playSpecificSoundRef.current?.(nextSound).catch(() => {});
+                    } else {
+                      playSpecificSoundRef.current?.(filtered[0]).catch(() => {});
+                    }
+                  }
                 }
-              }
+              }, 0);
             }
-          }, 0);
 
-          // Notify server for session synchronization
-          if (onTrackEndedRef.current) {
-            onTrackEndedRef.current();
-          }
-        });
+            // Notify server for session synchronization (leader only)
+            if (onTrackEndedRef.current) {
+              onTrackEndedRef.current();
+            }
+          },
+          startTime
+        );
 
         setIsPlaying(true);
         startProgressTracking();
@@ -233,30 +242,37 @@ export function useBackgroundMusic(
         const originalCategory = currentCategoryRef.current;
         const originalContext = context;
 
-        // Always auto-advance to next track, regardless of session mode
-        setTimeout(() => {
-          if (originalCategory) {
-            const filteredSounds = sounds.filter((s) =>
-              bgMatchesCategoryAndContext(s, originalCategory, originalContext)
-            );
-
-            if (filteredSounds.length > 0) {
-              const currentIndex = filteredSounds.findIndex(
-                (s) => s.filename === currentSoundForHandler.filename
+        // In a session the server drives the playlist — no local auto-advance
+        if (!sessionIdRef.current) {
+          setTimeout(() => {
+            if (originalCategory) {
+              const filteredSounds = sounds.filter((s) =>
+                bgMatchesCategoryAndContext(s, originalCategory, originalContext)
               );
 
-              if (currentIndex >= 0) {
-                const nextIndex = (currentIndex + 1) % filteredSounds.length;
-                const nextSound = filteredSounds[nextIndex];
-                setActiveCategory(originalCategory);
-                playSpecificSoundRef.current?.(nextSound).catch(() => {});
-              } else {
-                setActiveCategory(originalCategory);
-                playSpecificSoundRef.current?.(filteredSounds[0]).catch(() => {});
+              if (filteredSounds.length > 0) {
+                const currentIndex = filteredSounds.findIndex(
+                  (s) => s.filename === currentSoundForHandler.filename
+                );
+
+                if (currentIndex >= 0) {
+                  const nextIndex = (currentIndex + 1) % filteredSounds.length;
+                  const nextSound = filteredSounds[nextIndex];
+                  setActiveCategory(originalCategory);
+                  playSpecificSoundRef.current?.(nextSound).catch(() => {});
+                } else {
+                  setActiveCategory(originalCategory);
+                  playSpecificSoundRef.current?.(filteredSounds[0]).catch(() => {});
+                }
               }
             }
-          }
-        }, 0);
+          }, 0);
+        }
+
+        // Notify server for session synchronization (leader only)
+        if (onTrackEndedRef.current) {
+          onTrackEndedRef.current();
+        }
       });
 
       setIsPlaying(true);

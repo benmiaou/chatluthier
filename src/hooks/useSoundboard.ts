@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
 
@@ -14,12 +14,12 @@ export function useSoundboard(userId: string | null): {
   loadSounds: () => Promise<void>;
   playSound: (sound: Sound) => void;
   stopAll: () => void;
-  getStatus: () => Record<string, boolean>;
-  applyStatus: (status: Record<string, boolean>) => void;
 } {
   const [sounds, setSounds] = useState<Sound[]>([]);
   const [volume, setVolume] = useState(0.5);
   const [context, setContext] = useState('All');
+  // Track live Audio elements so stopAll can actually stop them
+  const activeAudiosRef = useRef<HTMLAudioElement[]>([]);
 
   const loadSounds = useCallback(async () => {
     try {
@@ -63,6 +63,10 @@ export function useSoundboard(userId: string | null): {
     (sound: Sound): void => {
       const audio = new Audio(`${ASSET_PREFIX}${sound.filename}`);
       audio.volume = volume;
+      activeAudiosRef.current.push(audio);
+      audio.onended = () => {
+        activeAudiosRef.current = activeAudiosRef.current.filter((a) => a !== audio);
+      };
       audio.play().catch(() => {});
     },
     [volume]
@@ -73,17 +77,11 @@ export function useSoundboard(userId: string | null): {
   }, []);
 
   const stopAll = useCallback(() => {
-    // Implementation for stopping all sounds
-    // You might need to track active audio elements to stop them
-  }, []);
-
-  const getStatus = useCallback((): Record<string, boolean> => {
-    // Implementation for getting sound statuses
-    return {};
-  }, []);
-
-  const applyStatus = useCallback((_status: Record<string, boolean>) => {
-    // Implementation for applying sound statuses
+    activeAudiosRef.current.forEach((audio) => {
+      audio.pause();
+      audio.currentTime = 0;
+    });
+    activeAudiosRef.current = [];
   }, []);
 
   return {
@@ -97,7 +95,5 @@ export function useSoundboard(userId: string | null): {
     playSound,
     setVolume: handleSetVolume,
     stopAll,
-    getStatus,
-    applyStatus,
   };
 }

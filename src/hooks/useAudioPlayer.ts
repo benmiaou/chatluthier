@@ -1,14 +1,11 @@
 import { useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
+import * as Sentry from '@sentry/react';
+import { logWarning } from '../utils/logger';
 
 const CACHE_NAME = 'audio-cache-v1';
-
-// Declare Sentry for error reporting
-declare const Sentry:
-  | {
-      captureException: (error: unknown, options?: { contexts?: Record<string, unknown> }) => void;
-    }
-  | undefined;
+// Cap the number of URLs precached in one call to avoid hammering the network
+const MAX_PRECACHE_URLS = 50;
 
 interface AudioPlayerHook {
   player: RefObject<AudioPlayer>;
@@ -80,7 +77,7 @@ export class AudioPlayer {
       await this.audio.play();
       // Check if audio is actually playing
       if (this.audio.paused) {
-        // console.warn('[AudioPlayer] WARNING: Audio element is still paused after play() call');
+        logWarning('Audio element is still paused after play() call', 'AudioPlayer');
       }
 
       // Double-check seeking after play starts (some browsers need this)
@@ -88,29 +85,25 @@ export class AudioPlayer {
         this.audio.currentTime = startTime;
       }
     } catch (error) {
-      // console.error('[AudioPlayer] Error during playback:', error);
       // Don't throw error for abort errors to prevent cascading failures
       if (error instanceof Error && error.name === 'AbortError') {
-        // console.log('[AudioPlayer] Playback aborted');
-        // Playback was aborted (likely by a new play request)
+        logWarning('Playback aborted (likely by a new play request)', 'AudioPlayer');
       } else {
-        // For other errors, log to Sentry if available
-        if (typeof Sentry !== 'undefined' && Sentry.captureException) {
-          try {
-            Sentry.captureException(error, {
-              contexts: {
-                audioPlayer: {
-                  url,
-                  volume,
-                  startTime,
-                  currentTime: this.audio.currentTime,
-                  readyState: this.audio.readyState,
-                },
+        // For other errors, report to Sentry
+        try {
+          Sentry.captureException(error, {
+            contexts: {
+              audioPlayer: {
+                url,
+                volume,
+                startTime,
+                currentTime: this.audio.currentTime,
+                readyState: this.audio.readyState,
               },
-            });
-          } catch (_sentryError) {
-            // Failed to capture audio error in Sentry
-          }
+            },
+          });
+        } catch (_sentryError) {
+          // Failed to capture audio error in Sentry
         }
         throw error;
       }
@@ -176,7 +169,16 @@ export async function precacheAudio(urls: string[]): Promise<void> {
   }
   try {
     const cache = await caches.open(CACHE_NAME);
-    await Promise.allSettled(urls.map((url) => cache.add(url)));
+    // Each URL is cached independently: one failure must not affect the others
+    await Promise.allSettled(
+      urls.slice(0, MAX_PRECACHE_URLS).map(async (url) => {
+        try {
+          await cache.add(url);
+        } catch (error) {
+          logWarning(`Failed to precache ${url}: ${String(error)}`, 'precacheAudio');
+        }
+      })
+    );
   } catch {
     /* ignore caching errors */
   }

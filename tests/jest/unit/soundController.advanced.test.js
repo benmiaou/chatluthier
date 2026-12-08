@@ -39,6 +39,8 @@ describe('soundController - Advanced Scenarios', () => {
     req = createMockRequest();
     res = createMockResponse();
     jest.clearAllMocks();
+    // the controller caches base sound listings in-memory — reset between tests
+    soundController.invalidateBaseSoundsCache();
     db.query = jest.fn().mockResolvedValue([]);
   });
 

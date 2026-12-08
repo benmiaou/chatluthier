@@ -18,7 +18,7 @@ describe('logger - regression: all methods used in production exist', () => {
     logger = require('../../../srv/utils/logger');
   });
 
-  it('should have access() method (used by authController and authMiddleware)', () => {
+  it('should have access() method (used by authController)', () => {
     expect(typeof logger.access).toBe('function');
   });
 

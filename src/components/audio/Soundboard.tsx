@@ -1,4 +1,5 @@
 import { Group, ScrollArea, Slider, Stack, Text, ThemeIcon, Tooltip } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { IconDragDrop2, IconVolume } from '@tabler/icons-react';
@@ -114,16 +115,20 @@ export function Soundboard({ userId = null }: SoundboardProps): React.ReactEleme
       if (!response.ok) {
         throw new Error(`Server responded with status ${response.status}`);
       }
+      // Only apply locally once the server confirmed the save
+      setSoundOrder(newOrder);
     } catch (_error) {
       handleError(_error, 'Soundboard.saveSoundOrder');
+      notifications.show({
+        color: 'red',
+        title: 'Save failed',
+        message: 'Could not save the sound order to the server.',
+      });
     }
-
-    // Always update local state, whether server save succeeds or fails
-    setSoundOrder(newOrder);
   };
 
   const handleDragEnd = (fromIndex: number, toIndex: number) => {
-    if (!userId || userId === 'null' || userId === 'undefined') {
+    if (!userId) {
       return;
     }
 

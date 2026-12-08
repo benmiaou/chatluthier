@@ -14,6 +14,13 @@ export function Home(): React.ReactElement {
   const isMobile = useMediaQuery('(max-width: 48em)');
   const bgMusicHeight = isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT;
   const contentHeight = `calc(100vh - ${SETTINGS.HEADER_HEIGHT}px - ${SETTINGS.FOOTER_HEIGHT}px - ${bgMusicHeight}px)`;
+
+  // Panels shared by the mobile (tabs) and desktop (grid) layouts
+  const soundboard = <Soundboard userId={userId} />;
+  const ambiance = <AmbianceSounds userId={userId} />;
+  const session = <SessionManager />;
+  const backgroundMusic = <BackgroundMusic userId={userId} isAdmin={isAdmin} />;
+
   if (isMobile) {
     return (
       <>
@@ -51,25 +58,21 @@ export function Home(): React.ReactElement {
 
           <Box style={{ flex: 1, minHeight: 0, overflow: 'hidden', paddingTop: 8 }}>
             <Tabs.Panel value="soundboard" style={{ height: '100%' }}>
-              <Box style={{ height: '100%', overflow: 'hidden' }}>
-                <Soundboard userId={userId} />
-              </Box>
+              <Box style={{ height: '100%', overflow: 'hidden' }}>{soundboard}</Box>
             </Tabs.Panel>
 
             <Tabs.Panel value="ambiance" style={{ height: '100%' }}>
-              <Box style={{ height: '100%', overflow: 'hidden' }}>
-                <AmbianceSounds userId={userId} />
-              </Box>
+              <Box style={{ height: '100%', overflow: 'hidden' }}>{ambiance}</Box>
             </Tabs.Panel>
 
             <Tabs.Panel value="session" style={{ height: '100%' }}>
               <Box bg="dark.7" style={{ borderRadius: 8, height: '100%', overflow: 'auto' }}>
-                <SessionManager />
+                {session}
               </Box>
             </Tabs.Panel>
           </Box>
         </Tabs>
-        <BackgroundMusic userId={userId} isAdmin={isAdmin} />
+        {backgroundMusic}
       </>
     );
   }
@@ -86,17 +89,13 @@ export function Home(): React.ReactElement {
           padding: 5,
         }}
       >
-        <Box style={{ overflow: 'hidden' }}>
-          <Soundboard userId={userId} />
-        </Box>
-        <Box style={{ overflow: 'hidden' }}>
-          <AmbianceSounds userId={userId} />
-        </Box>
+        <Box style={{ overflow: 'hidden' }}>{soundboard}</Box>
+        <Box style={{ overflow: 'hidden' }}>{ambiance}</Box>
         <Box bg="dark.7" style={{ borderRadius: 8, overflow: 'hidden' }}>
-          <SessionManager />
+          {session}
         </Box>
       </div>
-      <BackgroundMusic userId={userId} isAdmin={isAdmin} />
+      {backgroundMusic}
     </>
   );
 }

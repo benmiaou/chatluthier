@@ -405,4 +405,92 @@ describe('soundController - Security Regression Tests', () => {
       expect(res.statusCode).toBe(403);
     });
   });
+
+  // ─── verifyUserAccess: NO token must be rejected (regression: used to allow) ─
+
+  describe('verifyUserAccess - missing token is rejected (regression)', () => {
+    it('should return 401 when no access token is present', async () => {
+      const req = createMockRequest({ body: { userId: 'user1' } });
+
+      const access = await soundController.verifyUserAccess(req, 'user1');
+
+      expect(access.ok).toBe(false);
+      expect(access.status).toBe(401);
+    });
+
+    it('savePreset should return 401 without token', async () => {
+      const req = createMockRequest({
+        body: { userId: 'user1', presetName: 'p', presetData: { a: 1 } },
+      });
+      const res = createMockResponse();
+
+      await soundController.savePreset(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('loadPresets should return 401 without token', async () => {
+      const req = createMockRequest({ query: { userId: 'user1' } });
+      const res = createMockResponse();
+
+      await soundController.loadPresets(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('deletePreset should return 401 without token', async () => {
+      const req = createMockRequest({ body: { userId: 'user1', presetName: 'p' } });
+      const res = createMockResponse();
+
+      await soundController.deletePreset(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('getSoundOrderV2 should return 401 without token', async () => {
+      const req = createMockRequest({ query: { userId: 'user1', soundType: 'soundboard' } });
+      const res = createMockResponse();
+
+      await soundController.getSoundOrderV2(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('saveSoundOrderV2 should return 401 without token', async () => {
+      const req = createMockRequest({
+        body: { userId: 'user1', soundType: 'soundboard', order: ['a.mp3'] },
+      });
+      const res = createMockResponse();
+
+      await soundController.saveSoundOrderV2(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('updateUserSound should return 401 without token', async () => {
+      const req = createMockRequest({
+        body: { userId: 'user1', soundsType: 'soundboard', filename: 'test.mp3' },
+      });
+      const res = createMockResponse();
+
+      await soundController.updateUserSound(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('updateUserSoundsBatch should return 401 without token', async () => {
+      const req = createMockRequest({
+        body: {
+          userId: 'user1',
+          soundsType: 'soundboard',
+          changes: [{ filename: 'test.mp3', isEnabled: false }],
+        },
+      });
+      const res = createMockResponse();
+
+      await soundController.updateUserSoundsBatch(req, res);
+
+      expect(res.statusCode).toBe(401);
+    });
+  });
 });

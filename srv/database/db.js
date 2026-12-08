@@ -1,6 +1,7 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('node:path');
 const config = require('./config');
+const logger = require('../utils/logger');
 
 /**
  * Database Utility Class for ChatLuthier
@@ -25,8 +26,7 @@ class Database {
       // Open database connection
       this.db = new sqlite3.Database(this.config.filename, (err) => {
         if (err) {
-          const winstonLogger = require('../utils/logger');
-          winstonLogger.error('Error opening database connection', {
+          logger.error('Error opening database connection', {
             error: err.message,
             context: 'database',
           });
@@ -34,13 +34,12 @@ class Database {
           return;
         }
 
-        const winstonLogger = require('../utils/logger');
-        winstonLogger.info('Database connection established', { context: 'database' });
+        logger.info('Database connection established', { context: 'database' });
 
         // Enable foreign key constraints
         this.db.run('PRAGMA foreign_keys = ON', (err) => {
           if (err) {
-            winstonLogger.warn('Could not enable foreign keys', {
+            logger.warn('Could not enable foreign keys', {
               error: err.message,
               context: 'database',
             });
@@ -146,11 +145,11 @@ class Database {
     return new Promise((resolve, reject) => {
       this.db.close((err) => {
         if (err) {
-          console.error('Error closing database connection:', err.message);
+          logger.error('Error closing database connection', { error: err.message });
           reject(err);
           return;
         }
-        console.log('Database connection closed');
+        logger.debug('Database connection closed');
         this.db = null;
         resolve();
       });
@@ -167,7 +166,7 @@ class Database {
       );
       return result.length > 0;
     } catch (error) {
-      console.error('Error checking if database is initialized:', error.message);
+      logger.error('Error checking if database is initialized', { error: error.message });
       return false;
     }
   }
@@ -179,12 +178,12 @@ class Database {
     const isInitialized = await this.isInitialized();
 
     if (isInitialized) {
-      console.log('Database schema already initialized');
+      logger.debug('Database schema already initialized');
       await this.runMigrations();
       return;
     }
 
-    console.log('Initializing database schema...');
+    logger.info('Initializing database schema...');
 
     const fs = require('node:fs');
     const schemaPath = path.join(__dirname, 'schema.sql');
@@ -194,11 +193,11 @@ class Database {
     await new Promise((resolve, reject) => {
       this.db.exec(schema, (err) => {
         if (err) {
-          console.error('Error executing schema:', err.message);
+          logger.error('Error executing schema', { error: err.message });
           reject(err);
           return;
         }
-        console.log('Database schema initialized successfully');
+        logger.info('Database schema initialized successfully');
         resolve();
       });
     });
@@ -247,17 +246,17 @@ class Database {
           await new Promise((resolve, reject) => {
             this.db.exec(migration.sql, (err) => {
               if (err) {
-                console.error(`Migration ${migration.name} error:`, err.message);
+                logger.error(`Migration ${migration.name} error`, { error: err.message });
                 reject(err);
               } else {
-                console.log(`Migration ${migration.name} applied`);
+                logger.info(`Migration ${migration.name} applied`);
                 resolve();
               }
             });
           });
         }
       } catch (error) {
-        console.error(`Migration ${migration.name} failed:`, error.message);
+        logger.error(`Migration ${migration.name} failed`, { error: error.message });
       }
     }
   }
@@ -279,7 +278,7 @@ class Database {
         tableName = 'soundboard';
         break;
       default:
-        console.error('Invalid category ID:', categoryId);
+        logger.error('Invalid category ID', { categoryId });
         return null;
     }
 

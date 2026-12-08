@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { notifications } from '@mantine/notifications';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
 
@@ -181,13 +182,26 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
         return;
       }
       const status = getStatus();
-      setPresets((prev) => ({ ...prev, [name]: status }));
-      await fetch('/save-preset', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, presetName: name, presetData: status }),
-      });
+      try {
+        const response = await fetch('/save-preset', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, presetName: name, presetData: status }),
+        });
+        if (!response.ok) {
+          throw new Error(`Server responded with status ${response.status}`);
+        }
+        // Only apply locally once the server confirmed the save
+        setPresets((prev) => ({ ...prev, [name]: status }));
+      } catch (err) {
+        handleError(err, 'useAmbianceSounds.savePreset');
+        notifications.show({
+          color: 'red',
+          title: 'Save failed',
+          message: `Could not save preset "${name}" to the server.`,
+        });
+      }
     },
     [userId, getStatus]
   );
@@ -207,17 +221,30 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       if (!userId) {
         return;
       }
-      setPresets((prev) => {
-        const newPresets = { ...prev };
-        delete newPresets[name];
-        return newPresets;
-      });
-      await fetch('/delete-preset', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, presetName: name }),
-      });
+      try {
+        const response = await fetch('/delete-preset', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, presetName: name }),
+        });
+        if (!response.ok) {
+          throw new Error(`Server responded with status ${response.status}`);
+        }
+        // Only apply locally once the server confirmed the deletion
+        setPresets((prev) => {
+          const newPresets = { ...prev };
+          delete newPresets[name];
+          return newPresets;
+        });
+      } catch (err) {
+        handleError(err, 'useAmbianceSounds.deletePreset');
+        notifications.show({
+          color: 'red',
+          title: 'Delete failed',
+          message: `Could not delete preset "${name}" on the server.`,
+        });
+      }
     },
     [userId]
   );

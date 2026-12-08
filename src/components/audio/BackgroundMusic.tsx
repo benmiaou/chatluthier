@@ -27,6 +27,7 @@ import { SETTINGS } from '../../constants/settings';
 
 import type { BackgroundMusicCategory, Sound } from '../../types/sound';
 import { bgScenes, bgMatchesCategoryAndContext } from '../../types/sound';
+import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
 
 interface BackgroundMusicProps {
   userId?: string | null;
@@ -169,13 +170,14 @@ export function BackgroundMusic({
     setIsLeader(content.isLeader);
   }, []);
 
-  const handlePlaylistStatus = useCallback(
-    (_content: { playlist: string[]; currentTrackIndex: number }) => {
-      // Handle playlist updates from server
-      // console.log('Playlist status:', _content);
-    },
-    []
-  );
+  // Convert a server timestamp/currentTime pair into a local start offset,
+  // compensating for network delay — used to sync playback position on join
+  const adjustedStartTime = useCallback((timestamp?: number, currentTime?: number): number => {
+    if (!timestamp || currentTime === undefined) {
+      return 0;
+    }
+    return Math.max(0, currentTime + (Date.now() - timestamp) / 1000);
+  }, []);
 
   const handleBackgroundMusicChange = useCallback(
     (content: {
@@ -191,7 +193,9 @@ export function BackgroundMusic({
         // Find the sound by track key (filename)
         const sound = sounds.find((s) => s.filename === content.trackKey);
         if (sound) {
-          playSpecificSound(sound).catch(() => {});
+          playSpecificSound(sound, adjustedStartTime(content.timestamp, content.currentTime)).catch(
+            () => {}
+          );
         }
         return;
       }
@@ -202,14 +206,17 @@ export function BackgroundMusic({
           // Only play if we're not already playing this sound
           const currentSoundFilename = currentSound?.filename;
           if (currentSoundFilename !== content.filename) {
-            playSpecificSound(sound).catch(() => {});
+            playSpecificSound(
+              sound,
+              adjustedStartTime(content.timestamp, content.currentTime)
+            ).catch(() => {});
           } else {
             // Already playing this sound, ignoring duplicate play request
           }
         }
       }
     },
-    [playSpecificSound, sounds, currentSound]
+    [playSpecificSound, sounds, currentSound, adjustedStartTime]
   );
 
   const handleBackgroundMusicStop = useCallback(() => {
@@ -260,7 +267,10 @@ export function BackgroundMusic({
               const currentSoundFilename = currentSound?.filename;
               if (currentSoundFilename !== content.statusData.filename) {
                 // Pass the currentTime from status to sync playback position
-                playSpecificSound(sound).catch(() => {});
+                playSpecificSound(
+                  sound,
+                  adjustedStartTime(content.statusData.timestamp, content.statusData.currentTime)
+                ).catch(() => {});
               } else {
                 // Already playing this sound, ignoring sync request
               }
@@ -271,7 +281,7 @@ export function BackgroundMusic({
         }
       }
     },
-    [playSpecificSound, stop, sounds, currentSound]
+    [playSpecificSound, stop, sounds, currentSound, adjustedStartTime]
   );
 
   // Check leader status when session changes or on initial load
@@ -297,8 +307,6 @@ export function BackgroundMusic({
           handleStatusResponse(c as Parameters<typeof handleStatusResponse>[0]),
         leaderChange: (c) => handleLeaderChange(c as { leaderId: string }),
         leaderStatus: (c) => handleLeaderStatus(c as { isLeader: boolean; leaderId?: string }),
-        playlistStatus: (c) =>
-          handlePlaylistStatus(c as { playlist: string[]; currentTrackIndex: number }),
       };
 
       const handler = handlers[msg.type];
@@ -314,7 +322,6 @@ export function BackgroundMusic({
     handleStatusResponse,
     handleLeaderChange,
     handleLeaderStatus,
-    handlePlaylistStatus,
   ]);
 
   const handleVolumeChange = useCallback(
@@ -413,7 +420,7 @@ export function BackgroundMusic({
                     c="dimmed"
                     fs="italic"
                     truncate
-                    dangerouslySetInnerHTML={{ __html: currentSound.credit }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(currentSound.credit) }}
                   />
                 )}
               </Stack>

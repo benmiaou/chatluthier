@@ -64,11 +64,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       token: null,
     });
 
-    // Notify WebSocket to clear pseudo for current session if connected
-    // Delay by 5 seconds to ensure WebSocket connection is established
-    setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: null } }));
-    }, 5000);
+    // Notify WebSocket to clear pseudo for current session if connected.
+    // SocketContext also re-applies the current pseudo on every (re)subscribe,
+    // so no artificial delay is needed here.
+    window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: null } }));
   }, []);
 
   // Check for existing session on initial load
@@ -123,23 +122,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
               });
             }
           } catch (_refreshErr) {
-            // FALLBACK: Check localStorage for tokens (development workaround)
-            const storedUser = localStorage.getItem('persistentUser');
-            if (storedUser) {
-              try {
-                const userData = JSON.parse(storedUser);
-                setAuth({
-                  isSignedIn: true,
-                  userId: userData.userId ?? null,
-                  userName: userData.userName,
-                  userPicture: userData.userPicture || null,
-                  isAdmin: userData.isAdmin || false,
-                  token: null,
-                });
-              } catch (_localStorageErr) {
-                // Silent error handling for localStorage parsing
-              }
-            }
+            // No localStorage fallback: auth state must come from the server
+            // (a client-stored isAdmin/userId would be spoofable). Clean up any
+            // legacy "persistentUser" key left by older versions.
+            localStorage.removeItem('persistentUser');
           }
         }
       } catch (err: unknown) {
@@ -204,22 +190,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
       // Store pseudo in localStorage for WebSocket session tracking
       localStorage.setItem('userPseudo', data.pseudo);
-
-      // Also store user data in localStorage as fallback for cookie issues
-      if (rememberMe) {
-        // Store complete user data for session persistence fallback
-        const persistentUser = {
-          userId: data.userId,
-          userName: data.pseudo,
-          userPicture: data.userPicture,
-          isAdmin: data.isAdmin ?? false,
-          timestamp: new Date().toISOString(),
-        };
-        localStorage.setItem('persistentUser', JSON.stringify(persistentUser));
-      } else {
-        // Clear fallback data if not using remember me
-        localStorage.removeItem('persistentUser');
-      }
+      // Legacy cleanup: never store auth data (isAdmin/userId) client-side
+      localStorage.removeItem('persistentUser');
 
       setAuth({
         isSignedIn: true,
@@ -231,10 +203,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       });
 
       // Notify WebSocket to update pseudo for current session if connected
-      // Delay by 5 seconds to ensure WebSocket connection is established
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
-      }, 5000);
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
     },
     []
   );
@@ -279,10 +248,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       });
 
       // Notify WebSocket to update pseudo for current session if connected
-      // Delay by 5 seconds to ensure WebSocket connection is established
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
-      }, 5000);
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
     },
     []
   );

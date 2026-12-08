@@ -117,7 +117,14 @@ function checkSession(req, res) {
 }
 
 function logout(req, res) {
-  const userId = req.user?.id || 'unknown';
+  let userId = 'unknown';
+  try {
+    if (req.cookies.accessToken) {
+      userId = jwt.verify(req.cookies.accessToken, accessTokenSecret).userId || 'unknown';
+    }
+  } catch {
+    // Invalid/expired token — cookies are cleared anyway
+  }
   logger.access(userId, 'LOGOUT');
   res.clearCookie('accessToken', { httpOnly: true, secure: true });
   res.clearCookie('refreshToken', { httpOnly: true, secure: true });
@@ -176,7 +183,12 @@ async function registerWithPseudo(req, res) {
       message: 'Account created successfully',
     });
   } catch (error) {
-    console.error('Registration error:', error);
+    // Pseudo uniqueness is also enforced by a UNIQUE constraint — a race between
+    // the check above and the INSERT surfaces here and must be a 409, not a 500
+    if (error.message && error.message.includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Pseudo already taken' });
+    }
+    logger.error('Registration error', { error: error.message });
     return res.status(500).json({ error: 'Registration failed' });
   }
 }
@@ -215,7 +227,7 @@ async function requestPasswordReset(req, res) {
 
     return res.json({ success: true, message: 'Password reset successfully' });
   } catch (error) {
-    console.error('Password reset error:', error);
+    logger.error('Password reset error', { error: error.message });
     return res.status(500).json({ error: 'Password reset failed' });
   }
 }
@@ -240,7 +252,7 @@ async function getSecretQuestion(req, res) {
 
     return res.json({ success: true, secretQuestion: user.secret_question });
   } catch (error) {
-    console.error('Get secret question error:', error);
+    logger.error('Get secret question error', { error: error.message });
     return res.status(500).json({ error: 'Failed to retrieve secret question' });
   }
 }
@@ -261,7 +273,7 @@ async function checkPseudoAvailable(req, res) {
 
     return res.json({ available: !existingUser });
   } catch (error) {
-    console.error('Check pseudo availability error:', error);
+    logger.error('Check pseudo availability error', { error: error.message });
     return res.status(500).json({ error: 'Failed to check pseudo availability' });
   }
 }
@@ -297,9 +309,11 @@ async function loginWithPseudo(req, res) {
       { expiresIn: rememberMe ? '365d' : '7d' }
     );
 
-    console.log('Setting cookies for user:', user.id);
-    console.log('Access token expires in: 24h');
-    console.log('Refresh token expires in:', rememberMe ? '365 days' : '7 days');
+    logger.access(user.id, 'LOGIN', {
+      pseudo: user.pseudo,
+      isAdmin: Boolean(user.is_admin),
+      rememberMe,
+    });
 
     // For localhost development, use lax sameSite and non-secure cookies
     // In production, use secure cookies with sameSite=none
@@ -323,14 +337,32 @@ async function loginWithPseudo(req, res) {
 
     return res.json({ userId: user.id, pseudo: user.pseudo, isAdmin: user.is_admin });
   } catch (error) {
-    console.error('Login error:', error);
+    logger.error('Login error', { error: error.message });
     return res.status(500).json({ error: 'Login failed' });
   }
 }
 
 async function changePassword(req, res) {
   try {
-    const { userId, currentPassword, newPassword } = req.body;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current password and new password are required' });
+    }
+
+    // The target user comes from the verified token, never from the request body —
+    // otherwise any caller could attempt to change an arbitrary user's password
+    const accessToken = req.cookies.accessToken;
+    if (!accessToken) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    let payload;
+    try {
+      payload = await verifyjwt(accessToken);
+    } catch {
+      return res.status(401).json({ error: 'Invalid or expired token.' });
+    }
+    const userId = payload.userId;
 
     // Verify current password
     const user = await db.queryOne('SELECT password_hash FROM users WHERE id = ?', [userId]);
@@ -351,7 +383,7 @@ async function changePassword(req, res) {
 
     return res.json({ success: true, message: 'Password changed successfully' });
   } catch (error) {
-    console.error('Change password error:', error);
+    logger.error('Change password error', { error: error.message });
     return res.status(500).json({ error: 'Password change failed' });
   }
 }

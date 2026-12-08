@@ -1,4 +1,5 @@
 import { Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { IconDeviceFloppy, IconRefresh } from '@tabler/icons-react';
@@ -137,16 +138,20 @@ export function AmbianceSounds({
         const errorText = await response.text();
         throw new Error(`Server responded with status ${response.status}: ${errorText}`);
       }
+      // Only apply locally once the server confirmed the save
+      setSoundOrder(newOrder);
     } catch (_error) {
       handleError(_error, 'AmbianceSounds.saveSoundOrder');
-    } finally {
-      // Always update local state regardless of server save success
-      setSoundOrder(newOrder);
+      notifications.show({
+        color: 'red',
+        title: 'Save failed',
+        message: 'Could not save the sound order to the server.',
+      });
     }
   };
 
   const handleDragEnd = (fromIndex: number, toIndex: number) => {
-    if (!userId || userId === 'null' || userId === 'undefined') {
+    if (!userId) {
       return;
     }
 
