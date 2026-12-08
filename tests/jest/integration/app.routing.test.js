@@ -16,6 +16,8 @@ jest.mock('../../../srv/utils/audioProcessor', () => ({
   ffmpegAvailable: false,
 }));
 
+const fs = require('fs');
+const path = require('path');
 const request = require('supertest');
 const app = require('../../../srv/app');
 
@@ -53,10 +55,26 @@ describe('app.js - API 404s are JSON, not index.html (regression)', () => {
     expect(res.text).toContain('<html');
   });
 
-  it('served /assets files from srv_sound_data carry a sandboxing CSP header', async () => {
-    const res = await request(app).get('/assets/soundboard/cat-meow-297927.mp3');
-    expect(res.status).toBe(200);
-    expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+  // srv_sound_data is gitignored, so CI has no real sound files: write a
+  // hermetic fixture for the duration of the test instead of relying on one.
+  describe('served /assets files from srv_sound_data', () => {
+    const fixtureDir = path.join(__dirname, '..', '..', '..', 'srv_sound_data', 'soundboard');
+    const fixturePath = path.join(fixtureDir, 'test-csp-fixture.mp3');
+
+    beforeAll(() => {
+      fs.mkdirSync(fixtureDir, { recursive: true });
+      fs.writeFileSync(fixturePath, 'fake-mp3');
+    });
+
+    afterAll(() => {
+      fs.rmSync(fixturePath, { force: true });
+    });
+
+    it('carry a sandboxing CSP header', async () => {
+      const res = await request(app).get('/assets/soundboard/test-csp-fixture.mp3');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+    });
   });
 });
 

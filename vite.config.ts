@@ -14,15 +14,21 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       rollupOptions: {
         output: {
-          manualChunks: {
-            'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-            'mantine-vendor': [
-              '@mantine/core',
-              '@mantine/hooks',
-              '@mantine/modals',
-              '@mantine/notifications',
-            ],
-            'icons-vendor': ['@tabler/icons-react'],
+          // rolldown-vite (Vite 8) requires manualChunks as a function, not an object
+          manualChunks: (id: string) => {
+            if (!id.includes('node_modules')) {
+              return undefined;
+            }
+            if (/node_modules[/\\](react|react-dom|react-router|react-router-dom)[/\\]/.test(id)) {
+              return 'react-vendor';
+            }
+            if (id.includes('node_modules/@mantine/')) {
+              return 'mantine-vendor';
+            }
+            if (id.includes('node_modules/@tabler/icons-react/')) {
+              return 'icons-vendor';
+            }
+            return undefined;
           },
         },
       },

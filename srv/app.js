@@ -110,7 +110,8 @@ app.use((req, res, next) => {
 });
 
 // SPA fallback — serve index.html for navigation requests so React Router works
-app.get('*', (req, res) => {
+// (Express 5 / path-to-regexp v8: '*' is invalid, use the named wildcard '*splat')
+app.get('/*splat', (req, res) => {
   res.sendFile(path.join(__dirname, '../dist/index.html'));
 });
 

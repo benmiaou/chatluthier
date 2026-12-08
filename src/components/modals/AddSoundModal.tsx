@@ -1,5 +1,5 @@
 import { Button, FileInput, Image, Modal, Select, Stack, Text, TextInput } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type React from 'react';
 import { notifications } from '@mantine/notifications';
 import { ContextSelector } from '../audio/ContextSelector';
@@ -30,16 +30,16 @@ export function AddSoundModal({ opened, onClose, onAdded }: AddSoundModalProps):
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // (Re)build the object URL whenever the selected image changes
-  useEffect(() => {
-    if (!imageFile) {
-      setImagePreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(imageFile);
-    setImagePreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [imageFile]);
+  // (Re)build the object URL in the change handler (no setState inside an effect)
+  const handleImageChange = (f: File | null) => {
+    setImageFile(f);
+    setImagePreview((prev) => {
+      if (prev) {
+        URL.revokeObjectURL(prev);
+      }
+      return f ? URL.createObjectURL(f) : null;
+    });
+  };
 
   const isAmbiance = category === 'ambianceSounds';
   const showContexts = category === 'ambianceSounds' || category === 'backgroundMusic';
@@ -75,7 +75,7 @@ export function AddSoundModal({ opened, onClose, onAdded }: AddSoundModalProps):
       setCredit('');
       setContexts([]);
       setFile(null);
-      setImageFile(null);
+      handleImageChange(null);
       onAdded();
       onClose();
     } catch (error: unknown) {
@@ -118,7 +118,7 @@ export function AddSoundModal({ opened, onClose, onAdded }: AddSoundModalProps):
               label="Ambiance image (optional)"
               accept="image/*"
               value={imageFile}
-              onChange={setImageFile}
+              onChange={handleImageChange}
               placeholder="Pick an image shown with this ambiance"
             />
             {imagePreview && (

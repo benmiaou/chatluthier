@@ -397,7 +397,7 @@ export function BackgroundMusic({
           overflow: 'hidden',
         }}
       >
-        <Grid gutter={isMobile ? 6 : 'sm'}>
+        <Grid gap={isMobile ? 6 : 'sm'}>
           <Grid.Col span={{ base: 12, md: 5 }}>
             {/* Current track info */}
             <Group gap="xs" align="flex-start" wrap="nowrap">
