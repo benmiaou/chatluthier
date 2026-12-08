@@ -20,27 +20,33 @@
   max-width: 350px;
 }
 
-/* Mobile-specific credit toast styles */
+/* Mobile-specific credit toast styles — slim, centered bar above the player strip */
 .credit-toast-mobile {
   pointer-events: auto !important;
-  width: auto !important;
+  width: 100% !important;
+  display: flex !important;
+  justify-content: center !important;
 }
 
 .credit-notification-mobile {
   pointer-events: auto !important;
   z-index: 200 !important;
-  max-width: calc(100vw - 40px) !important;
+  max-width: calc(100vw - 24px) !important;
   width: auto !important;
-  left: 20px !important;
-  right: 20px !important;
-  font-size: 10px !important;
+  margin: 0 auto !important;
+  padding: 6px 28px 6px 12px !important; /* right padding leaves room for the close button */
+  font-size: 11px !important;
 }
 
-.credit-toast-title-mobile {
-  font-size: 12px !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+.credit-notification-mobile .credit-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.credit-notification-mobile .credit-sep {
+  color: var(--mantine-color-dimmed);
 }
 
 /* Desktop credit toast styles */

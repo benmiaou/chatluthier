@@ -36,6 +36,34 @@ export const ENDPOINT: Record<SoundCategory, string> = {
 
 export const BACKGROUND_INTENSITY_OPTIONS = ['calm', 'dynamic', 'intense'];
 
+// All categories in display order, with their UI labels
+export const SOUND_CATEGORIES: SoundCategory[] = ['background', 'ambiance', 'soundboard'];
+
+export const CATEGORY_LABELS: Record<SoundCategory, string> = {
+  background: 'Background music',
+  ambiance: 'Ambiance',
+  soundboard: 'Soundboard',
+};
+
+/**
+ * Parse raw backend contexts into [intensity, context] tuples for background music.
+ * Accepts both array tuples (["calm", "rain"]) and legacy string form ("(calm, rain)").
+ */
+export function parseRawContexts(contexts: unknown[]): [string, string][] {
+  return contexts.flatMap((c) => {
+    if (Array.isArray(c) && c.length >= 2) {
+      return [[String(c[0]), String(c[1])] as [string, string]];
+    }
+    if (typeof c === 'string') {
+      const m = /^\(([^,]+),\s*([^)]+)\)$/.exec(c);
+      if (m) {
+        return [[m[1].trim(), m[2].trim()] as [string, string]];
+      }
+    }
+    return [];
+  });
+}
+
 /** Map a raw backend payload to a SoundEdit ready for the UI */
 export function mapBackendSound(sound: BackendSound, category: SoundCategory): SoundEdit {
   return {

@@ -74,8 +74,13 @@ export function SessionManager(): React.JSX.Element {
     }
 
     const handleMessage = (msg: WsMessage) => {
-      if (msg.type === 'leaderStatus' && msg.content) {
-        setIsLeader(Boolean(msg.content.isLeader));
+      if (
+        msg.type === 'leaderStatus' &&
+        msg.content &&
+        typeof msg.content === 'object' &&
+        'isLeader' in msg.content
+      ) {
+        setIsLeader(Boolean((msg.content as { isLeader?: unknown }).isLeader));
       } else if (msg.type === 'leaderChange') {
         // Check if we're the new leader
         send({ type: 'getLeaderStatus', id: sessionId });

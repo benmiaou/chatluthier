@@ -2,12 +2,13 @@
  * showCreditToast utility tests
  */
 
-import { showCreditToast } from '../../../src/utils/showCreditToast';
+import { showCreditToast, clearCreditToasts } from '../../../src/utils/showCreditToast';
 
 // Mock Mantine notifications
 jest.mock('@mantine/notifications', () => ({
   notifications: {
     show: jest.fn(),
+    clean: jest.fn(),
   },
 }));
 
@@ -15,6 +16,9 @@ jest.mock('../../../src/constants/settings', () => ({
   SETTINGS: {
     HEADER_HEIGHT: 50,
     HEADER_PADDING: 10,
+    FOOTER_HEIGHT: 40,
+    BACKGROUND_MUSIC_HEIGHT: 85,
+    BACKGROUND_MUSIC_HEIGHT_MOBILE: 140,
   },
 }));
 
@@ -65,11 +69,11 @@ describe('showCreditToast utility', () => {
     expect(html).not.toContain('<p class="attribution"><div>');
   });
 
-  it('should set 10 second auto-close timeout', () => {
+  it('should set a short auto-close timeout (non-intrusive)', () => {
     showCreditToast('sound4', '<p>Credit</p>');
 
     const call = (notifications.show as jest.Mock).mock.calls[0][0];
-    expect(call.autoClose).toBe(8_000);
+    expect(call.autoClose).toBe(6_000);
   });
 
   it('should show close button', () => {
@@ -113,8 +117,7 @@ describe('showCreditToast utility', () => {
 
     const call = (notifications.show as jest.Mock).mock.calls[0][0];
     expect(call.classNames).toEqual({
-      root: 'credit-toast',
-      notification: 'credit-notification',
+      root: 'credit-toast credit-notification',
       title: 'credit-toast-title',
     });
   });
@@ -279,6 +282,118 @@ describe('showCreditToast utility', () => {
       expect(html).toContain('href="https://example.com"');
       expect(html).toContain('target="_blank"');
       expect(html).toContain('rel="noopener noreferrer"');
+    });
+
+    it('escapes the sound name injected into the mobile HTML line', () => {
+      showCreditToast('xss7', '<p>ok</p>');
+      const call = (notifications.show as jest.Mock).mock.calls[0][0];
+      const message = call.message as React.ReactElement;
+      expect(message.props['dangerouslySetInnerHTML'].__html).toContain('<p>ok</p>');
+    });
+  });
+
+  // ─── Mobile: slim, non-blocking bar above the player strip ─────────────────
+
+  describe('mobile (non-intrusive credit bar)', () => {
+    const realMatchMedia = window.matchMedia;
+
+    beforeEach(() => {
+      window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+        matches: query.includes('48em'),
+        media: query,
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      })) as unknown as typeof window.matchMedia;
+      clearCreditToasts();
+      (notifications.show as jest.Mock).mockClear();
+    });
+
+    afterEach(() => {
+      window.matchMedia = realMatchMedia;
+      clearCreditToasts();
+    });
+
+    function lastCall() {
+      const calls = (notifications.show as jest.Mock).mock.calls;
+      return calls[calls.length - 1][0];
+    }
+
+    it('shows a slim bottom bar positioned above the player strip + footer', () => {
+      showCreditToast('mob1', '<p>Credit</p>');
+      const call = lastCall();
+      expect(call.position).toBe('bottom-center');
+      // BACKGROUND_MUSIC_HEIGHT_MOBILE (140) + FOOTER_HEIGHT (40) + 8
+      expect(call.style.bottom).toBe(188);
+      expect(call.style.zIndex).toBe(200);
+      expect(call.id).toBe('credit-mobile-mob1');
+      // dismissible + short auto-close: never blocks for long
+      expect(call.withCloseButton).toBe(true);
+      expect(call.autoClose).toBe(5_000);
+      // slim: single-line clamped content, no big title block
+      expect(call.title).toBeUndefined();
+      const message = call.message as React.ReactElement;
+      expect(message.props.style.WebkitLineClamp).toBe(2);
+      expect(message.props.style.maxWidth).toBe('calc(100vw - 88px)');
+      const html = message.props['dangerouslySetInnerHTML'].__html as string;
+      expect(html).toContain('<strong>mob1</strong>');
+      expect(html).toContain('<p>Credit</p>');
+    });
+
+    it('escapes HTML in the sound name on mobile', () => {
+      showCreditToast('<img src=x onerror=alert(1)>', '<p>Credit</p>');
+      const call = lastCall();
+      const message = call.message as React.ReactElement;
+      const html = message.props['dangerouslySetInnerHTML'].__html as string;
+      expect(html).not.toContain('<img');
+      expect(html).toContain('&lt;img');
+    });
+
+    it('queues rapid toasts one at a time and caps the queue at 3', () => {
+      showCreditToast('m1', '<p>a</p>');
+      showCreditToast('m2', '<p>b</p>');
+      showCreditToast('m3', '<p>c</p>');
+      showCreditToast('m4', '<p>d</p>');
+      showCreditToast('m5', '<p>e</p>'); // queue full (m2,m3,m4) -> m5 is ignored
+      // only the first is displayed, the rest is queued (capped at 3)
+      expect(notifications.show).toHaveBeenCalledTimes(1);
+
+      // closing the current one reveals the next queued toast, in order
+      lastCall().onClose();
+      expect(notifications.show).toHaveBeenCalledTimes(2);
+      expect(lastCall().id).toBe('credit-mobile-m2');
+
+      lastCall().onClose();
+      expect(lastCall().id).toBe('credit-mobile-m3');
+      lastCall().onClose();
+      expect(lastCall().id).toBe('credit-mobile-m4');
+      lastCall().onClose();
+      // m5 was dropped when the queue was full — no lagging toast afterwards
+      expect(notifications.show).toHaveBeenCalledTimes(4);
+    });
+
+    it('dedupes a sound already waiting in the queue', () => {
+      showCreditToast('dup', '<p>1</p>');
+      showCreditToast('other', '<p>2</p>');
+      showCreditToast('dup', '<p>3</p>'); // same id while queued -> ignored
+      (notifications.show as jest.Mock).mock.calls[0][0].onClose();
+      // only "other" should appear next, not a second "dup"
+      expect(lastCall().id).toBe('credit-mobile-other');
+      (notifications.show as jest.Mock).mock.calls[1][0].onClose();
+      expect(notifications.show).toHaveBeenCalledTimes(2);
+    });
+
+    it('clearCreditToasts empties the queue and cleans notifications', () => {
+      showCreditToast('c1', '<p>a</p>');
+      showCreditToast('c2', '<p>b</p>');
+      clearCreditToasts();
+      expect(notifications.clean).toHaveBeenCalled();
+      // queue was cleared: closing c1 must not reveal c2
+      (notifications.show as jest.Mock).mock.calls[0][0].onClose();
+      expect(notifications.show).toHaveBeenCalledTimes(1);
     });
   });
 });

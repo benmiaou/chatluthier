@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { IconMusic, IconCloud, IconSpeakerphone } from '@tabler/icons-react';
 import React from 'react';
+import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
 
 interface CreditsModalProps {
   opened: boolean;
@@ -180,7 +181,7 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
 
                           color: 'var(--main-text)',
                         }}
-                        dangerouslySetInnerHTML={{ __html: item.credit }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
                       />
                     </Group>
 
@@ -254,7 +255,7 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
 
                           color: 'var(--main-text)',
                         }}
-                        dangerouslySetInnerHTML={{ __html: item.credit }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
                       />
                     </Group>
 
@@ -328,7 +329,7 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
 
                           color: 'var(--main-text)',
                         }}
-                        dangerouslySetInnerHTML={{ __html: item.credit }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
                       />
                     </Group>
 

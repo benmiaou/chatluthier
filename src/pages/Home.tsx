@@ -12,7 +12,9 @@ import { BackgroundMusic } from '../components/audio/BackgroundMusic';
 export function Home(): React.ReactElement {
   const { userId, isAdmin } = useAuthContext();
   const isMobile = useMediaQuery('(max-width: 48em)');
-  const bgMusicHeight = isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT;
+  const bgMusicHeight = isMobile
+    ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE
+    : SETTINGS.BACKGROUND_MUSIC_HEIGHT;
   const contentHeight = `calc(100vh - ${SETTINGS.HEADER_HEIGHT}px - ${SETTINGS.FOOTER_HEIGHT}px - ${bgMusicHeight}px)`;
 
   // Panels shared by the mobile (tabs) and desktop (grid) layouts

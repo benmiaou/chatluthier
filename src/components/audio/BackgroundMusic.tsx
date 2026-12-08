@@ -385,11 +385,17 @@ export function BackgroundMusic({
     <>
       <Box
         px="xs"
-        h={isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT}
+        h={isMobile ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE : SETTINGS.BACKGROUND_MUSIC_HEIGHT}
         style={{
-          height: isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
-          minHeight: isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
-          maxHeight: isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
+          height: isMobile
+            ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE
+            : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
+          minHeight: isMobile
+            ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE
+            : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
+          maxHeight: isMobile
+            ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE
+            : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
           overflow: 'hidden',
         }}
       >

@@ -1,8 +1,9 @@
-import { Button, Modal, Stack, TextInput, Text, Anchor, List } from '@mantine/core';
-import { CustomCombobox } from '../audio/CustomCombobox';
+import { Button, Modal, Select, Stack, TextInput, Text, Anchor, List } from '@mantine/core';
 import { ContextSelector } from '../audio/ContextSelector';
 import React, { useState } from 'react';
 import { notifications } from '@mantine/notifications';
+import { CATEGORY_LABELS, SOUND_CATEGORIES, SOUNDS_TYPE } from './editSoundsShared';
+import type { SoundCategory } from '../../types/sound';
 interface RequestSoundModalProps {
   opened: boolean;
   onClose: () => void;
@@ -14,23 +15,9 @@ export function RequestSoundModal({
 }: Readonly<RequestSoundModalProps>): React.JSX.Element {
   const [soundName, setSoundName] = useState('');
   const [soundUrl, setSoundUrl] = useState('');
-  const [category, setCategory] = useState('soundboard');
+  const [category, setCategory] = useState<SoundCategory>('soundboard');
   const [contexts, setContexts] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-
-  // Mapping between display names and API values
-  const categoryMapping: Record<string, string> = {
-    'Background Music': 'backgroundMusic',
-    Ambiance: 'ambianceSounds',
-    Soundboard: 'soundboard',
-  };
-
-  // Get display name from API value
-  const getCategoryDisplayName = (apiValue: string): string => {
-    return (
-      Object.entries(categoryMapping).find(([_, value]) => value === apiValue)?.[0] || 'Soundboard'
-    );
-  };
 
   const handleSubmit = async () => {
     if (!soundName) {
@@ -55,7 +42,7 @@ export function RequestSoundModal({
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          category,
+          category: SOUNDS_TYPE[category],
           file: soundName,
           contexts: contexts,
           soundUrl: soundUrl,
@@ -100,24 +87,17 @@ export function RequestSoundModal({
           required
         />
 
-        <CustomCombobox
-          value={getCategoryDisplayName(category)}
-          onChange={(v) => setCategory(categoryMapping[v] || 'soundboard')}
-          data={['Background Music', 'Ambiance', 'Soundboard']}
-          placeholder="Select category"
-          width="100%"
+        <Select
+          label="Category"
+          value={category}
+          onChange={(v) => setCategory((v as SoundCategory) ?? 'soundboard')}
+          data={SOUND_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
         />
 
         <ContextSelector
           value={contexts}
           onChange={setContexts}
-          category={
-            category === 'ambianceSounds'
-              ? 'ambiance'
-              : category === 'backgroundMusic'
-                ? 'background'
-                : 'soundboard'
-          }
+          category={category}
           maxDropdownHeight={200}
         />
 

@@ -3,101 +3,138 @@ import { SETTINGS } from '../constants/settings';
 import { sanitizeCreditHtml } from './sanitizeHtml';
 
 /**
- * Queue for credit notifications on mobile to avoid overlap
+ * Credit toasts are deliberately NON-BLOCKING:
+ * - the notifications root has pointer-events: none (see notificationFix.css),
+ *   so only the toast itself is clickable and the rest of the UI stays usable;
+ * - on mobile the toast is a slim bar (max 2 lines) pinned ABOVE the bottom
+ *   strip (background music player + footer) so it never covers the controls;
+ * - every toast has a close button and auto-closes quickly;
+ * - on mobile, toasts are queued one at a time (capped) so rapid sound changes
+ *   don't pile up.
  */
-const creditQueue: Array<{ soundName: string; creditHtml: string; resolve: () => void }> = [];
+
+const MOBILE_MAX_QUEUE = 3;
+const MOBILE_AUTO_CLOSE_MS = 5000;
+const DESKTOP_AUTO_CLOSE_MS = 6000;
+
+const creditQueue: Array<{
+  id: string;
+  soundName: string;
+  creditHtml: string;
+  resolve: () => void;
+}> = [];
 let isShowingCredit = false;
+let currentCreditId: string | null = null;
+
+function isMobileViewport(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 48em)').matches;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 /**
  * Show a credit attribution toast with the HTML credit string from the JSON data.
- * On mobile: displays one at a time at bottom, faster auto-close
- * On desktop: displays normally at top-right
+ * The credit HTML is sanitized (scripts, event handlers, iframes stripped, links
+ * forced to target=_blank rel=noopener) before rendering.
  */
-export function showCreditToast(soundName: string, _creditHtml: string): void {
-  // Sanitize the credit HTML (user-editable metadata) — strips scripts, event
-  // handlers, iframes... and forces target/rel on surviving links.
-  let fixedCredit = sanitizeCreditHtml(_creditHtml);
+export function showCreditToast(soundName: string, rawCreditHtml: string): void {
+  let creditHtml = sanitizeCreditHtml(rawCreditHtml);
 
   // Wrap content in proper HTML structure if not already wrapped
-  if (fixedCredit && !fixedCredit.startsWith('<p') && !fixedCredit.startsWith('<div')) {
-    fixedCredit = `<p class="attribution">${fixedCredit}</p>`;
+  if (creditHtml && !creditHtml.startsWith('<p') && !creditHtml.startsWith('<div')) {
+    creditHtml = `<p class="attribution">${creditHtml}</p>`;
   }
 
-  const isMobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 48em)').matches;
-
-  if (isMobile) {
-    // Mobile: Queue notifications to show one at a time
+  if (isMobileViewport()) {
+    const id = `credit-mobile-${soundName}`;
+    // Dedupe: same sound already showing or queued
+    if (id === currentCreditId || creditQueue.some((q) => q.id === id)) {
+      return;
+    }
     const item = {
+      id,
       soundName,
-      creditHtml: fixedCredit,
+      creditHtml,
       resolve: () => {
         isShowingCredit = false;
-        // Process next item in queue
-        if (creditQueue.length > 0) {
-          const next = creditQueue.shift();
-          if (next) {
-            isShowingCredit = true;
-            showMobileCreditToast(next.soundName, next.creditHtml, next.resolve);
-          }
+        currentCreditId = null;
+        const next = creditQueue.shift();
+        if (next) {
+          isShowingCredit = true;
+          currentCreditId = next.id;
+          showMobileCreditToast(next.soundName, next.creditHtml, next.resolve);
         }
       },
     };
 
     if (isShowingCredit) {
-      // Add to queue
+      // Queue full: ignore the new toast — never let the queue lag behind playback
+      if (creditQueue.length >= MOBILE_MAX_QUEUE) {
+        return;
+      }
       creditQueue.push(item);
     } else {
-      // Show immediately
       isShowingCredit = true;
-      showMobileCreditToast(soundName, fixedCredit, item.resolve);
+      currentCreditId = id;
+      showMobileCreditToast(soundName, creditHtml, item.resolve);
     }
   } else {
-    // Desktop: Show normally
-    showDesktopCreditToast(soundName, fixedCredit);
+    showDesktopCreditToast(soundName, creditHtml);
   }
 }
 
+/** Mobile: slim bar above the bottom strip, max 2 lines, dismissible */
 function showMobileCreditToast(soundName: string, creditHtml: string, onClose: () => void): void {
   notifications.show({
     id: `credit-mobile-${soundName}`,
-    title: soundName,
     message: (
       <div
+        className="credit-line"
         style={{
-          fontSize: 10,
-          lineHeight: 1.3,
+          fontSize: 11,
+          lineHeight: 1.35,
           pointerEvents: 'auto',
-          maxWidth: 'calc(100vw - 40px)',
+          maxWidth: 'calc(100vw - 88px)', // keep room for the close button
           wordBreak: 'break-word',
-          whiteSpace: 'normal',
+          display: '-webkit-box',
+          WebkitBoxOrient: 'vertical',
+          WebkitLineClamp: 2,
+          overflow: 'hidden',
         }}
         // eslint-disable-next-line react/no-danger
-        dangerouslySetInnerHTML={{ __html: creditHtml }}
+        dangerouslySetInnerHTML={{
+          __html: `<strong>${escapeHtml(soundName)}</strong><span class="credit-sep"> — </span>${creditHtml}`,
+        }}
       />
     ),
-    autoClose: 4000, // Faster on mobile
-    withCloseButton: false,
+    autoClose: MOBILE_AUTO_CLOSE_MS,
+    withCloseButton: true,
     color: 'dark',
-    position: 'bottom',
+    position: 'bottom-center',
     style: {
-      bottom: 20,
-      left: 20,
-      right: 20,
-      maxWidth: 'calc(100vw - 40px)',
+      // sit above the background-music strip + footer so controls stay reachable
+      bottom: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE + SETTINGS.FOOTER_HEIGHT + 8,
+      left: 12,
+      right: 12,
       zIndex: 200,
     },
     classNames: {
-      root: 'credit-toast-mobile',
-      notification: 'credit-notification-mobile',
-      title: 'credit-toast-title-mobile',
+      root: 'credit-toast-mobile credit-notification-mobile',
     },
     onClose: () => {
       onClose();
-      notifications.clean();
     },
   });
 }
 
+/** Desktop: compact card under the header, top-right */
 function showDesktopCreditToast(soundName: string, creditHtml: string): void {
   notifications.show({
     id: `credit-desktop-${soundName}`,
@@ -108,7 +145,7 @@ function showDesktopCreditToast(soundName: string, creditHtml: string): void {
           fontSize: 11,
           lineHeight: 1.4,
           pointerEvents: 'auto',
-          maxWidth: 350,
+          maxWidth: 320,
           wordBreak: 'break-word',
           whiteSpace: 'normal',
         }}
@@ -116,7 +153,7 @@ function showDesktopCreditToast(soundName: string, creditHtml: string): void {
         dangerouslySetInnerHTML={{ __html: creditHtml }}
       />
     ),
-    autoClose: 8000,
+    autoClose: DESKTOP_AUTO_CLOSE_MS,
     withCloseButton: true,
     color: 'dark',
     position: 'top-right',
@@ -125,8 +162,7 @@ function showDesktopCreditToast(soundName: string, creditHtml: string): void {
       zIndex: 100,
     },
     classNames: {
-      root: 'credit-toast',
-      notification: 'credit-notification',
+      root: 'credit-toast credit-notification',
       title: 'credit-toast-title',
     },
   });
@@ -139,4 +175,5 @@ export function clearCreditToasts(): void {
   notifications.clean();
   creditQueue.length = 0;
   isShowingCredit = false;
+  currentCreditId = null;
 }

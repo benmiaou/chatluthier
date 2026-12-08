@@ -1,7 +1,24 @@
-import { Button, Group, Loader, Modal, Stack, Text, Anchor } from '@mantine/core';
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Button,
+  CopyButton,
+  Group,
+  Loader,
+  Modal,
+  Paper,
+  Stack,
+  Text,
+  Tooltip,
+} from '@mantine/core';
+import { IconCheck, IconLink } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import type React from 'react';
 import { notifications } from '@mantine/notifications';
+import { formatRelativeDate } from '../../utils/formatRelativeDate';
+import { CATEGORY_LABELS } from './editSoundsShared';
+import type { SoundCategory } from '../../types/sound';
 
 // Backend stores: { id, category, file, contexts, created_at, status, etc. }
 interface SoundRequest {
@@ -18,6 +35,20 @@ interface SoundRequest {
 interface ReviewRequestsModalProps {
   readonly opened: boolean;
   readonly onClose: () => void;
+}
+
+const STATUS_COLOR: Record<string, string> = {
+  pending: 'yellow',
+  approved: 'teal',
+  rejected: 'red',
+  closed: 'gray',
+};
+
+function categoryBadgeLabel(category: string): string {
+  const uiCategory = (Object.keys(CATEGORY_LABELS) as SoundCategory[]).find(
+    (c) => c === category || category.toLowerCase().includes(c)
+  );
+  return uiCategory ? CATEGORY_LABELS[uiCategory] : category;
 }
 
 export function ReviewRequestsModal({
@@ -70,60 +101,74 @@ export function ReviewRequestsModal({
 
   return (
     <Modal opened={opened} onClose={onClose} title="Sound Requests (Admin)" size="lg">
-      {/* Extract nested ternary to improve readability */}
-      {(() => {
-        if (loading) {
-          return <Loader />;
-        }
-        if (requests.length === 0) {
-          return <Text c="dimmed">No pending requests.</Text>;
-        }
-        return (
-          <Stack gap="sm">
-            {requests.map((req) => (
-              <Group
-                key={req.id}
-                justify="space-between"
-                p="xs"
-                style={{ borderRadius: 4, background: 'rgba(255,255,255,0.05)' }}
-              >
-                <Stack gap={2}>
-                  <Text fw={600}>{req.file}</Text>
-                  <Text size="sm" c="dimmed">
-                    {req.category}
-                  </Text>
+      {loading ? (
+        <Loader />
+      ) : requests.length === 0 ? (
+        <Text c="dimmed">No pending requests.</Text>
+      ) : (
+        <Stack gap="sm">
+          {requests.map((req) => (
+            <Paper key={req.id} p="sm" withBorder radius="sm">
+              <Group justify="space-between" align="flex-start" wrap="nowrap">
+                <Stack gap={4} style={{ minWidth: 0 }}>
+                  <Group gap="xs" wrap="wrap">
+                    <Text fw={600} style={{ wordBreak: 'break-all' }}>
+                      {req.file}
+                    </Text>
+                    <Badge size="sm" variant="light" color="violet">
+                      {categoryBadgeLabel(req.category)}
+                    </Badge>
+                    <Badge size="sm" variant="light" color={STATUS_COLOR[req.status] ?? 'gray'}>
+                      {req.status}
+                    </Badge>
+                  </Group>
                   <Text size="xs" c="dimmed">
-                    {new Date(req.created_at).toLocaleString()}
+                    {formatRelativeDate(req.created_at)}
+                    {req.requested_by ? ` — by ${req.requested_by}` : ''}
                   </Text>
                   {req.sound_url && (
-                    <Text size="xs" c="blue" style={{ wordBreak: 'break-all' }}>
-                      <Anchor
-                        href={req.sound_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        size="xs"
-                      >
-                        Source URL
-                      </Anchor>
-                    </Text>
+                    <Anchor
+                      href={req.sound_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      size="xs"
+                      style={{ wordBreak: 'break-all' }}
+                    >
+                      {req.sound_url}
+                    </Anchor>
                   )}
-                  <Text size="xs" c="dimmed">
-                    Status: {req.status}
-                  </Text>
                 </Stack>
-                <Button
-                  size="xs"
-                  color="green"
-                  onClick={() => closeRequest(req.id)}
-                  disabled={req.status === 'closed'}
-                >
-                  Close
-                </Button>
+                <Group gap="xs" wrap="nowrap">
+                  {req.sound_url && (
+                    <CopyButton value={req.sound_url} timeout={2000}>
+                      {({ copied, copy }) => (
+                        <Tooltip label={copied ? 'Copied' : 'Copy link'} withArrow>
+                          <ActionIcon
+                            variant="subtle"
+                            color={copied ? 'teal' : 'gray'}
+                            onClick={copy}
+                            aria-label="Copy source link"
+                          >
+                            {copied ? <IconCheck size={16} /> : <IconLink size={16} />}
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </CopyButton>
+                  )}
+                  <Button
+                    size="xs"
+                    color="green"
+                    onClick={() => closeRequest(req.id)}
+                    disabled={req.status === 'closed'}
+                  >
+                    Close
+                  </Button>
+                </Group>
               </Group>
-            ))}
-          </Stack>
-        );
-      })()}
+            </Paper>
+          ))}
+        </Stack>
+      )}
     </Modal>
   );
 }

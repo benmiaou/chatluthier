@@ -128,7 +128,7 @@ describe('ReviewRequestsModal - sends credentials on /get-requests (regression)'
 
 // ─── ServerEditSoundsModal: save button disabled logic ───────────────────────
 
-describe('ServerEditSoundsModal - save button logic (regression)', () => {
+describe('SoundLibraryModal - save button dirty logic (regression)', () => {
   it('should enable save when only imageFileEdits are present', () => {
     // The disabled condition should include imageFileEdits:
     // disabled = edits empty && contextEdits empty && creditEdits empty && imageFileEdits empty
@@ -191,8 +191,8 @@ describe('Frontend fetch calls - credentials regression', () => {
     const filesToCheck = [
       'components/modals/ReviewRequestsModal.tsx',
       'components/modals/AddSoundModal.tsx',
-      'components/modals/EditSoundsModal.tsx',
-      'components/modals/ServerEditSoundsModal.tsx',
+      'components/modals/SoundLibraryModal.tsx',
+      'components/modals/SoundCard.tsx',
       'components/modals/RequestSoundModal.tsx',
       'components/audio/ContextSelector.tsx',
       'components/audio/AmbianceSounds.tsx',

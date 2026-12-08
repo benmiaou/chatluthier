@@ -1,0 +1,367 @@
+import {
+  Button,
+  Group,
+  Loader,
+  Modal,
+  SegmentedControl,
+  Stack,
+  Text,
+  TextInput,
+} from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
+import { useMemo, useState } from 'react';
+import type React from 'react';
+import { notifications } from '@mantine/notifications';
+import type { SoundCategory } from '../../types/sound';
+import { useEditSoundsBase } from '../../hooks/useEditSoundsBase';
+import { SoundCard, type LibraryMode } from './SoundCard';
+import {
+  CATEGORY_LABELS,
+  ENDPOINT,
+  SOUNDS_TYPE,
+  SOUND_CATEGORIES,
+  parseRawContexts,
+  type BackendSound,
+  type SoundEdit,
+} from './editSoundsShared';
+
+interface SoundLibraryModalProps {
+  readonly opened: boolean;
+  readonly onClose: () => void;
+  readonly mode: LibraryMode;
+  /** initial category (defaults to ambiance) */
+  readonly category?: SoundCategory;
+  readonly userId?: string | null;
+  /** admin only: opens the add-sound modal */
+  readonly onAddSound?: () => void;
+}
+
+/**
+ * Unified sound library editor.
+ * - mode 'user': per-user overrides saved via /update-user-sounds-batch (dirty only)
+ * - mode 'admin': full category rewrite via /update-main-playlist (JSON or FormData
+ *   when images are uploaded), plus credit and image editing
+ */
+export function SoundLibraryModal({
+  opened,
+  onClose,
+  mode,
+  category,
+  userId,
+  onAddSound,
+}: Readonly<SoundLibraryModalProps>): React.JSX.Element {
+  const isAdmin = mode === 'admin';
+  const [saving, setSaving] = useState(false);
+  const [backgroundTuples, setBackgroundTuples] = useState<Record<string, [string, string][]>>({});
+  // user mode: background tuples are only sent for sounds actually edited
+  const [dirtyBackground, setDirtyBackground] = useState<Set<string>>(new Set());
+  const [imageFileEdits, setImageFileEdits] = useState<Record<string, File | string>>({});
+  const [currentImages, setCurrentImages] = useState<Record<string, string>>({});
+
+  const {
+    sounds,
+    edits,
+    contextEdits,
+    creditEdits,
+    setCreditEdits,
+    selectedCategory,
+    setSelectedCategory,
+    loading,
+    searchTerm,
+    setSearchTerm,
+    editingSoundId,
+    setEditingSoundId,
+    currentlyPlaying,
+    isPlaying,
+    filteredSounds,
+    handleToggle,
+    handlePlayPause,
+    handleStop,
+    handleContextChange,
+  } = useEditSoundsBase({
+    opened,
+    initialCategory: category ?? 'ambiance',
+    buildFetchUrl: (cat) =>
+      isAdmin
+        ? `/${SOUNDS_TYPE[cat]}`
+        : userId
+          ? `${ENDPOINT[cat]}?userId=${userId}`
+          : ENDPOINT[cat],
+    onSoundsLoaded: (_mapped, rawData) => {
+      const images: Record<string, string> = {};
+      const tuples: Record<string, [string, string][]> = {};
+      (rawData as BackendSound[]).forEach((sound) => {
+        const image = sound.imageFile || sound.image_file;
+        if (image) {
+          images[sound.filename] = image;
+        }
+        if (Array.isArray(sound.contexts) && sound.contexts.length > 0) {
+          const parsed = parseRawContexts(sound.contexts);
+          if (parsed.length > 0) {
+            tuples[sound.filename] = parsed;
+          }
+        }
+      });
+      setCurrentImages(images);
+      setBackgroundTuples(tuples);
+      setDirtyBackground(new Set());
+    },
+  });
+
+  const getFinalContexts = (sound: SoundEdit): [string, string][] | string[] => {
+    if (selectedCategory === 'background') {
+      return backgroundTuples[sound.filename] ?? parseRawContexts(sound.contexts ?? []);
+    }
+    return contextEdits[sound.filename] ?? sound.contexts ?? [];
+  };
+
+  const dirtyCount = useMemo(() => {
+    let count = Object.keys(edits).length + Object.keys(contextEdits).length;
+    if (isAdmin) {
+      count += Object.keys(creditEdits).length + Object.keys(imageFileEdits).length;
+    } else {
+      count += dirtyBackground.size;
+    }
+    return count;
+  }, [edits, contextEdits, creditEdits, imageFileEdits, dirtyBackground, isAdmin]);
+
+  const saveUserOverrides = async () => {
+    const soundsType = SOUNDS_TYPE[selectedCategory];
+    const changes: Array<{ filename: string; isEnabled?: boolean; contexts?: unknown }> = [];
+
+    if (selectedCategory === 'background') {
+      // Only save sounds the user actually changed (toggled or edited contexts)
+      const dirtySet = new Set([...Object.keys(edits), ...dirtyBackground]);
+      dirtySet.forEach((filename) => {
+        const tuples = backgroundTuples[filename];
+        changes.push({
+          filename,
+          ...(edits[filename] !== undefined ? { isEnabled: edits[filename] } : {}),
+          ...(tuples ? { contexts: tuples } : {}),
+        });
+      });
+    } else {
+      Object.entries(edits).forEach(([filename, isEnabled]) => {
+        changes.push({ filename, isEnabled, contexts: contextEdits[filename] });
+      });
+      Object.entries(contextEdits).forEach(([filename, contexts]) => {
+        if (!edits[filename]) {
+          changes.push({ filename, contexts });
+        }
+      });
+    }
+
+    if (changes.length > 0) {
+      const response = await fetch('/update-user-sounds-batch', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, soundsType, changes }),
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update user sounds');
+      }
+    }
+  };
+
+  const saveServerPlaylist = async () => {
+    const soundsType = SOUNDS_TYPE[selectedCategory];
+    const updatedSounds = sounds.map((s) => ({
+      ...s,
+      display_name: s.display_name || s.name || s.filename,
+      isEnabled: edits[s.filename] ?? s.isEnabled ?? true,
+      contexts: getFinalContexts(s),
+      credit: creditEdits[s.filename] ?? s.credit ?? '',
+      ...(imageFileEdits[s.filename] && typeof imageFileEdits[s.filename] === 'string'
+        ? { imageFile: imageFileEdits[s.filename] }
+        : {}),
+    }));
+
+    const hasFileUploads = Object.values(imageFileEdits).some((edit) => edit instanceof File);
+
+    if (hasFileUploads) {
+      // FormData for file uploads
+      const formData = new FormData();
+      formData.append('soundsType', soundsType);
+      formData.append('sounds', JSON.stringify(updatedSounds));
+
+      const fileMapping: Record<string, string> = {};
+      Object.entries(imageFileEdits).forEach(([filename, fileEdit], index) => {
+        if (fileEdit instanceof File) {
+          const uniqueFilename = `upload_${index}_${fileEdit.name}`;
+          formData.append('imageFiles', fileEdit, uniqueFilename);
+          fileMapping[uniqueFilename] = filename;
+        }
+      });
+      formData.append('fileMapping', JSON.stringify(fileMapping));
+
+      const response = await fetch('/update-main-playlist', {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update main playlist');
+      }
+    } else {
+      const response = await fetch('/update-main-playlist', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ soundsType, sounds: updatedSounds }),
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update main playlist');
+      }
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      if (isAdmin) {
+        await saveServerPlaylist();
+        notifications.show({ message: 'Server sounds updated successfully!', color: 'teal' });
+      } else {
+        await saveUserOverrides();
+        notifications.show({ message: 'Saved!', color: 'teal' });
+      }
+      window.dispatchEvent(new Event('soundsUpdated'));
+      onClose();
+    } catch (error: unknown) {
+      notifications.show({
+        message: `Failed to save: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'red',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderGrid = () => {
+    if (loading) {
+      return <Loader size="sm" />;
+    }
+    if (filteredSounds.length === 0) {
+      return <Text c="dimmed">No sounds found matching your search.</Text>;
+    }
+    return (
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+          gap: '0.75rem',
+          flex: 1,
+          overflowY: 'auto',
+          minHeight: 0,
+          paddingRight: '0.25rem',
+        }}
+      >
+        {filteredSounds.map((sound) => {
+          const imageFile = currentImages[sound.filename] ?? sound.imageFile;
+          return (
+            <SoundCard
+              key={sound.filename}
+              sound={sound}
+              mode={mode}
+              category={selectedCategory}
+              enabled={edits[sound.filename] ?? sound.isEnabled ?? true}
+              isEditing={editingSoundId === sound.id}
+              isCurrent={currentlyPlaying === sound.filename}
+              isPlaying={isPlaying}
+              imageUrl={
+                selectedCategory === 'ambiance' && imageFile
+                  ? `/assets/images/backgrounds/${imageFile}`
+                  : undefined
+              }
+              credit={creditEdits[sound.filename] ?? sound.credit ?? ''}
+              backgroundTuples={
+                backgroundTuples[sound.filename] ?? parseRawContexts(sound.contexts ?? [])
+              }
+              contextBadges={(contextEdits[sound.filename] ?? sound.contexts ?? []).map((c) =>
+                Array.isArray(c) ? (c as string[]).join(', ') : String(c)
+              )}
+              onToggle={(enabled) => handleToggle(sound.filename, enabled)}
+              onToggleEdit={() =>
+                setEditingSoundId(editingSoundId === sound.id ? null : String(sound.id))
+              }
+              onPlayPause={() => handlePlayPause(sound.filename)}
+              onStop={() => handleStop(sound.filename)}
+              onContextsChange={(contexts) => handleContextChange(sound.filename, contexts)}
+              onTuplesChange={(tuples) => {
+                setBackgroundTuples((prev) => ({ ...prev, [sound.filename]: tuples }));
+                if (!isAdmin) {
+                  setDirtyBackground((prev) => new Set(prev).add(sound.filename));
+                }
+              }}
+              onCreditChange={(credit) =>
+                setCreditEdits((prev) => ({ ...prev, [sound.filename]: credit }))
+              }
+              onImageFileChange={(file) => {
+                if (file) {
+                  setImageFileEdits((prev) => ({ ...prev, [sound.filename]: file }));
+                }
+              }}
+            />
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={isAdmin ? 'Edit Server Sounds (Admin)' : 'Edit My Sounds'}
+      size="90%"
+      styles={{
+        content: { display: 'flex', flexDirection: 'column', height: '90vh' },
+        body: {
+          display: 'flex',
+          flexDirection: 'column',
+          flex: 1,
+          overflow: 'hidden',
+          paddingBottom: '1rem',
+        },
+      }}
+    >
+      <Stack gap="sm" style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+        <SegmentedControl
+          fullWidth
+          value={selectedCategory}
+          onChange={(v) => setSelectedCategory(v as SoundCategory)}
+          data={SOUND_CATEGORIES.map((c) => ({ label: CATEGORY_LABELS[c], value: c }))}
+        />
+        <Group gap="sm" wrap="nowrap" align="center">
+          <TextInput
+            placeholder="Search sounds..."
+            leftSection={<IconSearch size={16} />}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.currentTarget.value)}
+            style={{ flex: 1 }}
+          />
+          <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+            {filteredSounds.length} sound{filteredSounds.length === 1 ? '' : 's'}
+          </Text>
+        </Group>
+        {renderGrid()}
+        <Group
+          gap="sm"
+          mt="xs"
+          justify="space-between"
+          style={{ borderTop: '1px solid var(--mantine-color-dark-4)', paddingTop: '0.75rem' }}
+        >
+          <Button onClick={handleSave} loading={saving} disabled={saving || dirtyCount === 0}>
+            Save changes{dirtyCount > 0 ? ` (${dirtyCount})` : ''}
+          </Button>
+          {isAdmin && onAddSound && (
+            <Button variant="outline" color="green" onClick={onAddSound}>
+              Add New Sound
+            </Button>
+          )}
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

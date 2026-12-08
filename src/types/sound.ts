@@ -9,6 +9,8 @@ export interface Sound {
   display_name?: string;
   contexts?: string[];
   isEnabled?: boolean;
+  /** true for sounds coming from external sources (e.g. shared playlists) — hidden from editors */
+  isExternal?: boolean;
 }
 
 /** Returns true if a background music sound matches the given category (contexts are tuples) */

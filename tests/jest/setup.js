@@ -45,3 +45,20 @@ if (typeof globalThis.window !== 'undefined' && !globalThis.window.matchMedia) {
     dispatchEvent: () => false,
   });
 }
+
+// Polyfill scrollIntoView (not implemented in jsdom, used by Mantine Combobox)
+if (typeof globalThis.Element !== 'undefined' && !globalThis.Element.prototype.scrollIntoView) {
+  globalThis.Element.prototype.scrollIntoView = () => {};
+}
+
+// Polyfill ResizeObserver (not implemented in jsdom, used by Mantine SegmentedControl/FloatingIndicator)
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  if (typeof globalThis.window !== 'undefined') {
+    globalThis.window.ResizeObserver = globalThis.ResizeObserver;
+  }
+}
