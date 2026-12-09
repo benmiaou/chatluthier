@@ -152,7 +152,7 @@ export function SoundCard({
       gap="sm"
       style={{
         border: '1px solid var(--mantine-color-dark-4)',
-        padding: '0.75rem',
+        padding: '0.6rem',
         borderRadius: 'var(--mantine-radius-sm)',
       }}
     >
@@ -224,7 +224,9 @@ export function SoundCard({
       <Group gap="xs">
         <Button
           size="xs"
-          variant="subtle"
+          variant={isCurrent && isPlaying ? 'filled' : 'subtle'}
+          color={isCurrent && isPlaying ? 'teal' : 'gray'}
+          aria-pressed={isCurrent && isPlaying}
           leftSection={
             isCurrent && isPlaying ? <IconPlayerPause size={14} /> : <IconPlayerPlay size={14} />
           }
@@ -235,7 +237,8 @@ export function SoundCard({
         </Button>
         <Button
           size="xs"
-          variant="subtle"
+          variant={isCurrent ? 'light' : 'subtle'}
+          color="red"
           leftSection={<IconPlayerStop size={14} />}
           onClick={onStop}
           disabled={!isCurrent}

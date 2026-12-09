@@ -245,6 +245,22 @@ describe('SoundCard', () => {
     expect(props2.onPlayPause).toHaveBeenCalledTimes(1);
   });
 
+  it('play/pause button has a visible on/off contrast (filled+aria-pressed when playing)', () => {
+    const { rerender } = renderCard(makeProps({ isCurrent: true, isPlaying: false }));
+    const play = screen.getByRole('button', { name: 'Play' });
+    expect(play).toHaveAttribute('aria-pressed', 'false');
+    expect(play).toHaveAttribute('data-variant', 'subtle');
+
+    rerender(
+      <MantineProvider>
+        <SoundCard {...makeProps({ isCurrent: true, isPlaying: true })} />
+      </MantineProvider>
+    );
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    expect(pause).toHaveAttribute('aria-pressed', 'true');
+    expect(pause).toHaveAttribute('data-variant', 'filled');
+  });
+
   it('stop button is disabled unless current and calls onStop', () => {
     const props = makeProps({ isCurrent: false });
     const { rerender } = renderCard(props);

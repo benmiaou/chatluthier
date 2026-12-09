@@ -89,6 +89,12 @@ describe('SoundLibraryModal', () => {
     expect(screen.getByText('Soundboard')).toBeTruthy();
   });
 
+  it('renders the 3 category tabs as full-text tab buttons (regression: labels clipped under the search bar)', () => {
+    renderModal();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Background music', 'Ambiance', 'Soundboard']);
+  });
+
   it('renders the admin title and the Add New Sound button only in admin mode', () => {
     const onAddSound = jest.fn();
     const { unmount } = renderModal({ mode: 'admin', onAddSound });

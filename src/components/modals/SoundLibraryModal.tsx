@@ -1,13 +1,4 @@
-import {
-  Button,
-  Group,
-  Loader,
-  Modal,
-  SegmentedControl,
-  Stack,
-  Text,
-  TextInput,
-} from '@mantine/core';
+import { Button, Group, Loader, Modal, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import type React from 'react';
@@ -237,8 +228,8 @@ export function SoundLibraryModal({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-          gap: '0.75rem',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+          gap: '0.5rem',
           flex: 1,
           overflowY: 'auto',
           minHeight: 0,
@@ -302,9 +293,9 @@ export function SoundLibraryModal({
       opened={opened}
       onClose={onClose}
       title={isAdmin ? 'Edit Server Sounds (Admin)' : 'Edit My Sounds'}
-      size="90%"
+      size="95%"
       styles={{
-        content: { display: 'flex', flexDirection: 'column', height: '90vh' },
+        content: { display: 'flex', flexDirection: 'column', height: '92vh' },
         body: {
           display: 'flex',
           flexDirection: 'column',
@@ -315,12 +306,17 @@ export function SoundLibraryModal({
       }}
     >
       <Stack gap="sm" style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
-        <SegmentedControl
-          fullWidth
-          value={selectedCategory}
-          onChange={(v) => setSelectedCategory(v as SoundCategory)}
-          data={SOUND_CATEGORIES.map((c) => ({ label: CATEGORY_LABELS[c], value: c }))}
-        />
+        {/* Tabs (not SegmentedControl) with a wrapping list: labels stay fully visible
+            on narrow screens instead of being clipped under the search bar. */}
+        <Tabs value={selectedCategory} onChange={(v) => setSelectedCategory(v as SoundCategory)}>
+          <Tabs.List styles={{ list: { flexWrap: 'wrap', rowGap: '0.25rem' } }}>
+            {SOUND_CATEGORIES.map((c) => (
+              <Tabs.Tab key={c} value={c}>
+                {CATEGORY_LABELS[c]}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs>
         <Group gap="sm" wrap="nowrap" align="center">
           <TextInput
             placeholder="Search sounds..."

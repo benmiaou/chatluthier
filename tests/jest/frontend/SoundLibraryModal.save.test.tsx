@@ -244,7 +244,7 @@ describe('SoundLibraryModal — rendering', () => {
     expect(screen.getByText('2 sounds')).toBeTruthy();
   });
 
-  it('switches category via the segmented control', () => {
+  it('switches category via the category tabs', () => {
     renderModal();
     fireEvent.click(screen.getByText('Soundboard'));
     expect(mockHookState.setSelectedCategory).toHaveBeenCalledWith('soundboard');

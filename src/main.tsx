@@ -3,7 +3,7 @@ import '@mantine/notifications/styles.css';
 import './css/styles.css';
 import './css/notificationFix.css';
 
-import { MantineProvider, ColorSchemeScript } from '@mantine/core';
+import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { ModalsProvider } from '@mantine/modals';
 import { createRoot } from 'react-dom/client';
@@ -30,7 +30,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <>
-    <ColorSchemeScript defaultColorScheme="dark" />
+    {/* Color scheme bootstrap lives in index.html (/color-scheme.js) — React 19 cannot
+        render <script> components on the client, and the CSP blocks inline scripts. */}
     <MantineProvider theme={theme} defaultColorScheme="dark">
       <ModalsProvider>
         <Notifications
