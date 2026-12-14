@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Box, Text } from '@mantine/core';
 import { IconVolumeOff, IconGripVertical } from '@tabler/icons-react';
 import type { AmbianceBar } from '../../hooks/useAmbianceSounds';
-import { showCreditToast } from '../../utils/showCreditToast';
+import { reportCredit } from '../../utils/creditFeed';
 
 const IMAGE_BASE = '/assets/images/backgrounds/';
 const FALLBACK =
@@ -46,7 +46,7 @@ export function SoundBar({
     onChange(filename, vol);
     // Show credit when first activating
     if (wasZero && vol > 0 && bar.sound.credit) {
-      showCreditToast(bar.sound.name, bar.sound.credit);
+      reportCredit(bar.sound.name, bar.sound.credit);
     }
   };
 
@@ -98,6 +98,13 @@ export function SoundBar({
     }
   };
 
+  // On touch, a vertical swipe is taken over by the browser for scrolling
+  // (touch-action: pan-y) and fires pointercancel — just release the drag
+  // without committing a volume change.
+  const handlePointerCancel = () => {
+    dragging.current = false;
+  };
+
   return (
     <Box
       style={{
@@ -109,10 +116,13 @@ export function SoundBar({
         cursor: 'ew-resize',
         userSelect: 'none',
         margin: '0',
+        // Vertical swipes scroll the list natively, horizontal drags set the volume
+        touchAction: 'pan-y',
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerUp}
     >
       {/* Background image */}

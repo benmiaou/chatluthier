@@ -1,4 +1,5 @@
 import { Group, ScrollArea, Slider, Stack, Text, ThemeIcon, Tooltip } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { IconDragDrop2, IconVolume } from '@tabler/icons-react';
@@ -6,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { useSoundboard } from '../../hooks/useSoundboard';
 import { useSoundOrder } from '../../hooks/useSoundOrder';
 import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
-import { showCreditToast } from '../../utils/showCreditToast';
+import { reportCredit } from '../../utils/creditFeed';
 import { CustomCombobox } from './CustomCombobox';
 import { DraggableSoundButton } from './DraggableSoundButton';
 
@@ -18,6 +19,10 @@ export function Soundboard({ userId = null }: SoundboardProps): React.ReactEleme
   const { send, addMessageHandler, sessionId } = useSocketContext();
   const { sounds, volume, context, setContext, playSound, setVolume } = useSoundboard(userId);
   const [activeFilename, setActiveFilename] = useState<string | null>(null);
+  // The HTML5 dnd backend is mouse-only: on touch devices the drag handle is
+  // hidden so it does not cover the play button.
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  const dragEnabled = Boolean(userId) && !isMobile;
 
   // Shared drag-and-drop ordering (loads/saves via /get-sound-order + /save-sound-order)
   const {
@@ -48,9 +53,9 @@ export function Soundboard({ userId = null }: SoundboardProps): React.ReactEleme
       setActiveFilename((prev) => (prev === filename ? null : prev));
     }, 750);
 
-    // Always try to show credits, regardless of session
+    // Always report credits, regardless of session
     if (sound.credit) {
-      showCreditToast(sound.name, sound.credit);
+      reportCredit(sound.name, sound.credit);
     }
 
     // Session-specific logic
@@ -83,9 +88,9 @@ export function Soundboard({ userId = null }: SoundboardProps): React.ReactEleme
           setTimeout(() => {
             setActiveFilename((prev) => (prev === filename ? null : prev));
           }, 750);
-          // Show credit for received soundboard sounds
+          // Report credit for received soundboard sounds
           if (credit && name) {
-            showCreditToast(name, credit);
+            reportCredit(name, credit);
           }
         }
       }
@@ -111,7 +116,7 @@ export function Soundboard({ userId = null }: SoundboardProps): React.ReactEleme
           <Text fw={700} size="sm" tt="uppercase" c="dimmed" className="soundboard-title">
             Soundboard
           </Text>
-          {Boolean(userId) && (
+          {dragEnabled && (
             <Tooltip label="Drag enabled">
               <ThemeIcon color="teal" size="xs">
                 <IconDragDrop2 style={{ width: '70%', height: '70%' }} />
@@ -161,7 +166,7 @@ export function Soundboard({ userId = null }: SoundboardProps): React.ReactEleme
                 onPlay={handlePlay}
                 moveItem={moveItem}
                 onDragEnd={handleDragEnd}
-                showDragHandle={Boolean(userId)}
+                showDragHandle={dragEnabled}
                 isActive={activeFilename === sound.filename}
               />
             ))}

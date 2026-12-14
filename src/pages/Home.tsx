@@ -1,10 +1,11 @@
 import React from 'react';
-import { Box, Tabs } from '@mantine/core';
+import { Box, Stack, Tabs } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconWind, IconUsersGroup, IconMusic } from '@tabler/icons-react';
 import { AmbianceSounds } from '../components/audio/AmbianceSounds';
 import { Soundboard } from '../components/audio/Soundboard';
 import { SessionManager } from '../components/session/SessionManager';
+import { CreditFeed } from '../components/layout/CreditFeed';
 import { useAuthContext } from '../contexts/AuthContext';
 import { SETTINGS } from '../constants/settings';
 import { BackgroundMusic } from '../components/audio/BackgroundMusic';
@@ -15,7 +16,10 @@ export function Home(): React.ReactElement {
   const bgMusicHeight = isMobile
     ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE
     : SETTINGS.BACKGROUND_MUSIC_HEIGHT;
-  const contentHeight = `calc(100vh - ${SETTINGS.HEADER_HEIGHT}px - ${SETTINGS.FOOTER_HEIGHT}px - ${bgMusicHeight}px)`;
+  // On mobile the credit banner height is always reserved between the top bar
+  // and the tabs, so the layout never jumps when a credit appears/disappears.
+  const reservedHeight = isMobile ? SETTINGS.CREDIT_BANNER_HEIGHT_MOBILE : 0;
+  const contentHeight = `calc(100vh - ${SETTINGS.HEADER_HEIGHT}px - ${SETTINGS.FOOTER_HEIGHT}px - ${bgMusicHeight}px - ${reservedHeight}px)`;
 
   // Panels shared by the mobile (tabs) and desktop (grid) layouts
   const soundboard = <Soundboard userId={userId} />;
@@ -26,6 +30,7 @@ export function Home(): React.ReactElement {
   if (isMobile) {
     return (
       <>
+        <CreditFeed variant="mobile" />
         <Tabs
           defaultValue="ambiance"
           variant="pills"
@@ -93,9 +98,12 @@ export function Home(): React.ReactElement {
       >
         <Box style={{ overflow: 'hidden' }}>{soundboard}</Box>
         <Box style={{ overflow: 'hidden' }}>{ambiance}</Box>
-        <Box bg="dark.7" style={{ borderRadius: 8, overflow: 'hidden' }}>
-          {session}
-        </Box>
+        <Stack gap={5} style={{ overflow: 'hidden', minHeight: 0 }}>
+          <Box bg="dark.7" style={{ borderRadius: 8, overflow: 'hidden', flex: 1, minHeight: 0 }}>
+            {session}
+          </Box>
+          <CreditFeed variant="desktop" />
+        </Stack>
       </div>
       {backgroundMusic}
     </>

@@ -1,4 +1,5 @@
 import { Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { IconDeviceFloppy, IconRefresh } from '@tabler/icons-react';
@@ -7,7 +8,7 @@ import { useAmbianceSounds } from '../../hooks/useAmbianceSounds';
 import { useSoundOrder } from '../../hooks/useSoundOrder';
 import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
 import { dispatchSocketMessage } from '../../utils/socketDispatch';
-import { showCreditToast } from '../../utils/showCreditToast';
+import { reportCredit } from '../../utils/creditFeed';
 import { CustomCombobox } from './CustomCombobox';
 import { DraggableSoundBar } from './DraggableSoundBar';
 
@@ -34,6 +35,10 @@ export function AmbianceSounds({
     loadPresets,
   } = useAmbianceSounds(userId);
   const [presetName, setPresetName] = useState('');
+  // The HTML5 dnd backend is mouse-only: on touch devices the drag handle is
+  // hidden so it neither blocks the volume gesture nor pretends to work.
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  const dragEnabled = Boolean(userId) && !isMobile;
 
   const contexts = [
     'All',
@@ -104,7 +109,7 @@ export function AmbianceSounds({
         if (volume > 0) {
           const sound = bars.find((s) => s.sound.filename === filename);
           if (sound?.sound?.credit) {
-            showCreditToast(sound.sound.name, sound.sound.credit);
+            reportCredit(sound.sound.name, sound.sound.credit);
           }
         }
       });
@@ -206,7 +211,7 @@ export function AmbianceSounds({
           <Badge size="sm" variant="light" color="gray">
             {bars.length} {bars.length !== 1 ? ' ambiance sounds' : ' ambiance sound'}
           </Badge>
-          {Boolean(userId) && (
+          {dragEnabled && (
             <Badge size="sm" variant="light" color="teal">
               Drag enabled
             </Badge>
@@ -231,7 +236,7 @@ export function AmbianceSounds({
                 onChange={handleChange}
                 moveItem={moveItem}
                 onDragEnd={handleDragEnd}
-                showDragHandle={Boolean(userId)}
+                showDragHandle={dragEnabled}
               />
             ))}
           </div>

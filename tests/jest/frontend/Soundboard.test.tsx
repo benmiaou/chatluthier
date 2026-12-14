@@ -1,7 +1,7 @@
 /**
  * Soundboard tests — renders the REAL component with the data hooks, socket
  * context, sound-order hook, CustomCombobox, DraggableSoundButton, Slider and
- * showCreditToast mocked. Drives it via the captured WS playSoundboardSound
+ * reportCredit mocked. Drives it via the captured WS playSoundboardSound
  * handler, play buttons, the volume slider, the context filter, empty state and
  * the drag-enabled indicator.
  */
@@ -94,9 +94,9 @@ jest.mock('../../../src/contexts/SocketContext', () => ({
   useSocketContext: () => mockSocket,
 }));
 
-const mockShowCreditToast = jest.fn();
-jest.mock('../../../src/utils/showCreditToast', () => ({
-  showCreditToast: (...args: unknown[]) => mockShowCreditToast(...args),
+const mockReportCredit = jest.fn();
+jest.mock('../../../src/utils/creditFeed', () => ({
+  reportCredit: (...args: unknown[]) => mockReportCredit(...args),
   clearCreditToasts: jest.fn(),
 }));
 
@@ -258,7 +258,7 @@ describe('Soundboard', () => {
       renderSoundboard();
       fireEvent.click(screen.getByRole('button', { name: 'play Thunder' }));
       expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockThunder);
-      expect(mockShowCreditToast).toHaveBeenCalledWith('Thunder', 'Thunder by Artist');
+      expect(mockReportCredit).toHaveBeenCalledWith('Thunder', 'Thunder by Artist');
       expect(mockSend).toHaveBeenCalledWith({
         type: 'playSoundboardSound',
         id: 'sess-1',
@@ -273,7 +273,7 @@ describe('Soundboard', () => {
       renderSoundboard();
       fireEvent.click(screen.getByRole('button', { name: 'play Bell' }));
       expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockBell);
-      expect(mockShowCreditToast).not.toHaveBeenCalled();
+      expect(mockReportCredit).not.toHaveBeenCalled();
       expect(mockSend).not.toHaveBeenCalled();
     });
 
@@ -282,7 +282,7 @@ describe('Soundboard', () => {
       fireEvent.click(screen.getAllByRole('button', { name: 'play ghost' })[0]);
       expect(mockSoundboard.playSound).not.toHaveBeenCalled();
       expect(mockSend).not.toHaveBeenCalled();
-      expect(mockShowCreditToast).not.toHaveBeenCalled();
+      expect(mockReportCredit).not.toHaveBeenCalled();
     });
 
     it('clears the active state after 750ms, keeping a newer activation', () => {
@@ -327,7 +327,7 @@ describe('Soundboard', () => {
       });
       expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockBell);
       expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockThunder);
-      expect(mockShowCreditToast).toHaveBeenCalledWith('Bell', 'Remote credit');
+      expect(mockReportCredit).toHaveBeenCalledWith('Bell', 'Remote credit');
       expect(screen.getByTestId('sound-bell.mp3')).toHaveAttribute('data-active', 'false');
       expect(screen.getByTestId('sound-thunder.mp3')).toHaveAttribute('data-active', 'true');
       // the remote play also schedules the 750ms active-state reset
@@ -344,7 +344,7 @@ describe('Soundboard', () => {
         wsHandler()({ type: 'playSoundboardSound', content: { filename: 'bell.mp3' } });
       });
       expect(mockSoundboard.playSound).toHaveBeenCalledWith(mockBell);
-      expect(mockShowCreditToast).not.toHaveBeenCalled();
+      expect(mockReportCredit).not.toHaveBeenCalled();
     });
 
     it('ignores messages of other types, messages without content, and unknown filenames', () => {
@@ -355,7 +355,7 @@ describe('Soundboard', () => {
         wsHandler()({ type: 'playSoundboardSound', content: { filename: 'ghost.mp3' } });
       });
       expect(mockSoundboard.playSound).not.toHaveBeenCalled();
-      expect(mockShowCreditToast).not.toHaveBeenCalled();
+      expect(mockReportCredit).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,7 +1,7 @@
 /**
  * AmbianceSounds tests — renders the REAL component with the data hooks, socket
  * context, sound-order hook, CustomCombobox, DraggableSoundBar, react-dnd and
- * showCreditToast mocked. Drives it via the captured WS message handler
+ * reportCredit mocked. Drives it via the captured WS message handler
  * (ambianceStatusUpdate / statusRequest / statusResponse), the bar onChange prop,
  * Reset / preset save / preset load, the context filter, badges and empty state.
  */
@@ -100,9 +100,9 @@ jest.mock('../../../src/contexts/SocketContext', () => ({
   useSocketContext: () => mockSocket,
 }));
 
-const mockShowCreditToast = jest.fn();
-jest.mock('../../../src/utils/showCreditToast', () => ({
-  showCreditToast: (...args: unknown[]) => mockShowCreditToast(...args),
+const mockReportCredit = jest.fn();
+jest.mock('../../../src/utils/creditFeed', () => ({
+  reportCredit: (...args: unknown[]) => mockReportCredit(...args),
   clearCreditToasts: jest.fn(),
 }));
 
@@ -333,8 +333,8 @@ describe('AmbianceSounds', () => {
         'night.mp3': 0,
         'ghost.mp3': 0.7,
       });
-      expect(mockShowCreditToast).toHaveBeenCalledTimes(1);
-      expect(mockShowCreditToast).toHaveBeenCalledWith('Rain', 'Rain by Artist');
+      expect(mockReportCredit).toHaveBeenCalledTimes(1);
+      expect(mockReportCredit).toHaveBeenCalledWith('Rain', 'Rain by Artist');
     });
 
     it('statusRequest for ambiance answers with a statusResponse containing getStatus()', () => {
@@ -366,7 +366,7 @@ describe('AmbianceSounds', () => {
         });
       });
       expect(mockAmbiance.applyStatus).toHaveBeenCalledWith({ 'night.mp3': 0.8 });
-      expect(mockShowCreditToast).toHaveBeenCalledWith('Night', 'Night credit');
+      expect(mockReportCredit).toHaveBeenCalledWith('Night', 'Night credit');
     });
 
     it('statusResponse for other types or with falsy statusData is ignored', () => {
@@ -382,7 +382,7 @@ describe('AmbianceSounds', () => {
         });
       });
       expect(mockAmbiance.applyStatus).not.toHaveBeenCalled();
-      expect(mockShowCreditToast).not.toHaveBeenCalled();
+      expect(mockReportCredit).not.toHaveBeenCalled();
     });
 
     it('ignores messages without content and unknown message types', () => {

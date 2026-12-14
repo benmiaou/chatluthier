@@ -11,10 +11,10 @@ import '@testing-library/jest-dom';
 import { MantineProvider } from '@mantine/core';
 import type { AmbianceBar } from '../../../src/hooks/useAmbianceSounds';
 import type { Sound } from '../../../src/types/sound';
-import { showCreditToast } from '../../../src/utils/showCreditToast';
+import { reportCredit } from '../../../src/utils/creditFeed';
 
-jest.mock('../../../src/utils/showCreditToast', () => ({
-  showCreditToast: jest.fn(),
+jest.mock('../../../src/utils/creditFeed', () => ({
+  reportCredit: jest.fn(),
   clearCreditToasts: jest.fn(),
 }));
 
@@ -205,8 +205,8 @@ describe('SoundBar', () => {
       firePointer(outer, 'pointerup', 80);
       expect(onChange).toHaveBeenCalledWith('rain.mp3', 0.8);
       expect(audio.volume).toBe(0.8);
-      expect(showCreditToast).toHaveBeenCalledTimes(1);
-      expect(showCreditToast).toHaveBeenCalledWith('Rain', 'Rain by Artist');
+      expect(reportCredit).toHaveBeenCalledTimes(1);
+      expect(reportCredit).toHaveBeenCalledWith('Rain', 'Rain by Artist');
     });
 
     it('does not show the credit toast when the sound was already active', () => {
@@ -215,7 +215,7 @@ describe('SoundBar', () => {
       firePointer(outer, 'pointerdown', 30);
       firePointer(outer, 'pointerup', 30);
       expect(onChange).toHaveBeenCalledWith('rain.mp3', 0.3);
-      expect(showCreditToast).not.toHaveBeenCalled();
+      expect(reportCredit).not.toHaveBeenCalled();
     });
 
     it('does not show the credit toast when the sound has no credit or volume goes to 0', () => {
@@ -226,14 +226,14 @@ describe('SoundBar', () => {
       firePointer(outer, 'pointerdown', 60);
       firePointer(outer, 'pointerup', 60);
       expect(onChange).toHaveBeenCalledWith('rain.mp3', 0.6);
-      expect(showCreditToast).not.toHaveBeenCalled();
+      expect(reportCredit).not.toHaveBeenCalled();
 
       // now drag back to 0: pauses audio, no toast
       firePointer(outer, 'pointerdown', 0);
       expect(audio.pause).toHaveBeenCalled();
       firePointer(outer, 'pointerup', 0);
       expect(onChange).toHaveBeenLastCalledWith('rain.mp3', 0);
-      expect(showCreditToast).not.toHaveBeenCalled();
+      expect(reportCredit).not.toHaveBeenCalled();
     });
 
     it('uses an empty filename when the sound has none', () => {
@@ -296,7 +296,7 @@ describe('SoundBar', () => {
       firePointer(outer, 'pointerup', 30);
       expect(onChange).toHaveBeenCalledWith('rain.mp3', 0.3);
       // credit toast still fires on first activation even without audio
-      expect(showCreditToast).toHaveBeenCalledWith('Rain', 'Rain by Artist');
+      expect(reportCredit).toHaveBeenCalledWith('Rain', 'Rain by Artist');
     });
   });
 
