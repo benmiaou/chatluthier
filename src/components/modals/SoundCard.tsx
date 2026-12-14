@@ -175,11 +175,8 @@ export function SoundCard({
           checked={enabled}
           onChange={(e) => onToggle(e.currentTarget.checked)}
           size="sm"
-          style={{ flex: 1 }}
+          style={{ flex: 1, minWidth: 0 }}
         />
-        <Button size="xs" variant={isEditing ? 'filled' : 'outline'} onClick={onToggleEdit}>
-          {isEditing ? 'Done' : 'Edit'}
-        </Button>
       </Group>
 
       {isEditing ? (
@@ -221,29 +218,36 @@ export function SoundCard({
         <ContextBadges labels={contextBadges} />
       )}
 
-      <Group gap="xs">
-        <Button
-          size="xs"
-          variant={isCurrent && isPlaying ? 'filled' : 'subtle'}
-          color={isCurrent && isPlaying ? 'teal' : 'gray'}
-          aria-pressed={isCurrent && isPlaying}
-          leftSection={
-            isCurrent && isPlaying ? <IconPlayerPause size={14} /> : <IconPlayerPlay size={14} />
-          }
-          onClick={onPlayPause}
-          disabled={!sound.filename}
-        >
-          {isCurrent && isPlaying ? 'Pause' : 'Play'}
-        </Button>
-        <Button
-          size="xs"
-          variant={isCurrent ? 'light' : 'subtle'}
-          color="red"
-          leftSection={<IconPlayerStop size={14} />}
-          onClick={onStop}
-          disabled={!isCurrent}
-        >
-          Stop
+      <Group gap="xs" justify="space-between" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap">
+          <Button
+            size="xs"
+            variant={isCurrent && isPlaying ? 'filled' : 'subtle'}
+            color={isCurrent && isPlaying ? 'teal' : 'gray'}
+            aria-pressed={isCurrent && isPlaying}
+            leftSection={
+              isCurrent && isPlaying ? <IconPlayerPause size={14} /> : <IconPlayerPlay size={14} />
+            }
+            onClick={onPlayPause}
+            disabled={!sound.filename}
+          >
+            {isCurrent && isPlaying ? 'Pause' : 'Play'}
+          </Button>
+          <Button
+            size="xs"
+            variant={isCurrent ? 'light' : 'subtle'}
+            color="red"
+            leftSection={<IconPlayerStop size={14} />}
+            onClick={onStop}
+            disabled={!isCurrent}
+          >
+            Stop
+          </Button>
+        </Group>
+        {/* Edit/Done lives in the bottom-right corner so long sound titles in the
+            header switch never squeeze it out of view. */}
+        <Button size="xs" variant={isEditing ? 'filled' : 'outline'} onClick={onToggleEdit}>
+          {isEditing ? 'Done' : 'Edit'}
         </Button>
       </Group>
 

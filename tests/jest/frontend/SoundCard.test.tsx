@@ -3,7 +3,7 @@
  * vs ContextSelector), play/stop controls, credit rendering, image upload.
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MantineProvider } from '@mantine/core';
 import { SoundCard, type SoundCardProps } from '../../../src/components/modals/SoundCard';
@@ -109,6 +109,16 @@ describe('SoundCard', () => {
       </MantineProvider>
     );
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+
+  it('Edit/Done sits in the bottom controls row with Play/Stop, not squeezed into the header (regression)', () => {
+    renderCard(makeProps());
+    const editBtn = screen.getByRole('button', { name: 'Edit' });
+    const bottomRow = editBtn.parentElement as HTMLElement;
+    expect(within(bottomRow).getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(within(bottomRow).getByRole('button', { name: 'Stop' })).toBeTruthy();
+    // the row holding the sound-name switch must not contain the Edit button anymore
+    expect(bottomRow.contains(screen.getByRole('switch'))).toBe(false);
   });
 
   it('renders the thumbnail image when imageUrl is provided', () => {
