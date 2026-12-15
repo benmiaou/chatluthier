@@ -11,7 +11,7 @@ export const SETTINGS = {
   // Additional padding for elements that need to avoid overlapping the header
   HEADER_PADDING: 20,
   // Fixed height of the credit feed panel shown under the Session panel (desktop)
-  CREDIT_FEED_HEIGHT: 110,
+  CREDIT_FEED_HEIGHT: 64,
   // Fixed height reserved for the credit banner between the top bar and the
   // main page on mobile (reserved even when empty so the layout never jumps)
   CREDIT_BANNER_HEIGHT_MOBILE: 32,

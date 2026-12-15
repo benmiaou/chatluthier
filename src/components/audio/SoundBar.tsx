@@ -8,6 +8,11 @@ const IMAGE_BASE = '/assets/images/backgrounds/';
 const FALLBACK =
   'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';
 
+// Below this displacement (px) the gesture direction is not decided yet.
+// A vertical gesture is left to the browser for scrolling (touch-action:
+// pan-y) and must never change the volume.
+const DRAG_LOCK_THRESHOLD_PX = 10;
+
 interface SoundBarProps {
   bar: AmbianceBar;
   onChange: (filename: string, volume: number) => void;
@@ -24,6 +29,8 @@ export function SoundBar({
   const imgSrc = bar.sound.imageFile ? `${IMAGE_BASE}${bar.sound.imageFile}` : FALLBACK;
   const isActive = bar.volume > 0;
   const dragging = useRef(false);
+  const directionLock = useRef<'horizontal' | 'vertical' | null>(null);
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
   const wasActive = useRef(isActive);
   const [localVolume, setLocalVolume] = useState(bar.volume);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -68,34 +75,53 @@ export function SoundBar({
     return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragging.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const vol = volumeFromPointer(e);
+  const applyVolume = (vol: number) => {
     setLocalVolume(vol);
     updateLocalAudio(vol); // Update audio in real-time
-    // Don't send to server yet
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragging.current = true;
+    directionLock.current = null;
+    dragStart.current = { x: e.clientX, y: e.clientY };
+    // The volume is NOT applied yet and the pointer is NOT captured yet, so a
+    // vertical swipe can be taken over by the browser for scrolling.
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging.current) {
+    if (!dragging.current || !dragStart.current) {
       return;
     }
-    const vol = volumeFromPointer(e);
-    setLocalVolume(vol);
-    updateLocalAudio(vol); // Update audio in real-time
+    const dx = e.clientX - dragStart.current.x;
+    const dy = e.clientY - dragStart.current.y;
+    if (directionLock.current === null) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_LOCK_THRESHOLD_PX) {
+        return;
+      }
+      directionLock.current = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+      if (directionLock.current === 'vertical') {
+        // Scroll gesture: stop tracking and let the browser scroll the list.
+        dragging.current = false;
+        dragStart.current = null;
+        return;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    applyVolume(volumeFromPointer(e));
     // Don't send to server yet
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragging.current) {
-      dragging.current = false;
-      const vol = volumeFromPointer(e);
-      setLocalVolume(vol);
-      updateLocalAudio(vol); // Final audio update
-      // Now send the final value to server
-      handleChange(bar.sound.filename ?? '', vol);
+    if (!dragging.current) {
+      return;
     }
+    dragging.current = false;
+    const vol = volumeFromPointer(e);
+    applyVolume(vol); // Final audio update
+    // Now send the final value to server (also for a plain tap, lock === null)
+    handleChange(bar.sound.filename ?? '', vol);
+    directionLock.current = null;
+    dragStart.current = null;
   };
 
   // On touch, a vertical swipe is taken over by the browser for scrolling
@@ -103,6 +129,8 @@ export function SoundBar({
   // without committing a volume change.
   const handlePointerCancel = () => {
     dragging.current = false;
+    directionLock.current = null;
+    dragStart.current = null;
   };
 
   return (

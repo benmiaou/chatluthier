@@ -97,10 +97,16 @@ function makeBar({
 function firePointer(
   el: Element,
   type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerleave',
-  clientX: number
+  clientX: number,
+  clientY = 0
 ) {
   const eventType = type === 'pointerleave' ? 'pointerout' : type;
-  const evt = new window.MouseEvent(eventType, { bubbles: true, cancelable: true, clientX });
+  const evt = new window.MouseEvent(eventType, {
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    clientY,
+  });
   Object.defineProperty(evt, 'pointerId', { value: 1 });
   fireEvent(el, evt);
 }
@@ -185,17 +191,47 @@ describe('SoundBar', () => {
     it('pointer down/move updates local volume and audio live without calling onChange', () => {
       const audio = makeAudio();
       const { outer, onChange } = renderBar(makeBar({ audio }));
-      firePointer(outer, 'pointerdown', 50);
-      expect(fillBox(outer).style.width).toBe('50%');
-      expect(audio.volume).toBe(0.5);
+      firePointer(outer, 'pointerdown', 50, 0);
+      // No volume change yet: the direction is not locked (a scroll must not
+      // trigger a volume change)
+      expect(fillBox(outer).style.width).toBe('0%');
+      expect(audio.play).not.toHaveBeenCalled();
+      expect(onChange).not.toHaveBeenCalled();
+
+      firePointer(outer, 'pointermove', 75, 0); // dx = +25 -> horizontal lock
+      expect(fillBox(outer).style.width).toBe('75%');
+      expect(audio.volume).toBe(0.75);
       expect(audio.play).toHaveBeenCalledTimes(1); // was paused and vol > 0
       expect(onChange).not.toHaveBeenCalled();
 
-      firePointer(outer, 'pointermove', 25);
+      firePointer(outer, 'pointermove', 25, 0);
       expect(fillBox(outer).style.width).toBe('25%');
       expect(audio.volume).toBe(0.25);
       expect(audio.play).toHaveBeenCalledTimes(1); // still playing, not re-played
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('vertical swipe (scroll) never changes the volume nor calls onChange', () => {
+      const audio = makeAudio();
+      const { outer, onChange } = renderBar(makeBar({ audio }));
+      firePointer(outer, 'pointerdown', 50, 100);
+      firePointer(outer, 'pointermove', 52, 130); // dy dominates -> scroll lock
+      firePointer(outer, 'pointermove', 90, 160); // ignored after the lock
+      firePointer(outer, 'pointerup', 90, 160);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(audio.volume).toBe(0);
+      expect(audio.play).not.toHaveBeenCalled();
+      expect(fillBox(outer).style.width).toBe('0%');
+    });
+
+    it('sub-threshold jitter does not lock the direction; the up still commits', () => {
+      const { outer, onChange } = renderBar(makeBar());
+      firePointer(outer, 'pointerdown', 50, 100);
+      firePointer(outer, 'pointermove', 55, 104); // < 10px: no lock yet, no volume change
+      expect(fillBox(outer).style.width).toBe('0%');
+      expect(onChange).not.toHaveBeenCalled();
+      firePointer(outer, 'pointerup', 80, 100); // plain tap/drag commits the up position
+      expect(onChange).toHaveBeenCalledWith('rain.mp3', 0.8);
     });
 
     it('pointer up sends the final volume through onChange and shows the credit toast on first activation', () => {
@@ -230,8 +266,8 @@ describe('SoundBar', () => {
 
       // now drag back to 0: pauses audio, no toast
       firePointer(outer, 'pointerdown', 0);
-      expect(audio.pause).toHaveBeenCalled();
       firePointer(outer, 'pointerup', 0);
+      expect(audio.pause).toHaveBeenCalled();
       expect(onChange).toHaveBeenLastCalledWith('rain.mp3', 0);
       expect(reportCredit).not.toHaveBeenCalled();
     });
@@ -272,7 +308,8 @@ describe('SoundBar', () => {
       const audio = makeAudio(false);
       const { outer } = renderBar(makeBar({ audio }));
       firePointer(outer, 'pointerdown', 50);
-      expect(audio.volume).toBe(0.5);
+      firePointer(outer, 'pointermove', 70); // horizontal lock -> applies 0.7
+      expect(audio.volume).toBe(0.7);
       expect(audio.play).not.toHaveBeenCalled();
     });
 
@@ -329,7 +366,9 @@ describe('SoundBar', () => {
         </MantineProvider>
       );
       firePointer(outer, 'pointerdown', 50);
-      expect(second.volume).toBe(0.5);
+      firePointer(outer, 'pointermove', 50); // dx=0… use a real horizontal move to lock
+      firePointer(outer, 'pointermove', 60); // dx=+10 -> horizontal lock, applies 0.6
+      expect(second.volume).toBe(0.6);
       expect(second.play).toHaveBeenCalledTimes(1);
       expect(first.volume).toBe(0);
       expect(first.play).not.toHaveBeenCalled();
