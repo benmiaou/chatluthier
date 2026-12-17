@@ -144,6 +144,46 @@ function logout(req, res) {
 // Pseudo/Password Authentication
 const bcrypt = require('bcrypt');
 
+// ─── Input validation (anti-bot hardening) ──────────────────────────────────────
+// Server-side rules mirrored by the frontend form. Bots get a 400 with a clear
+// message; the honeypot field below silently swallows the rest.
+
+const PSEUDO_PATTERN = /^[A-Za-z0-9_-]{3,20}$/;
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 72; // bcrypt silently truncates beyond 72 bytes
+const SECRET_QUESTION_MIN = 3;
+const SECRET_QUESTION_MAX = 200;
+const SECRET_ANSWER_MIN = 2;
+const SECRET_ANSWER_MAX = 200;
+
+function validatePseudo(pseudo) {
+  return typeof pseudo === 'string' && PSEUDO_PATTERN.test(pseudo.trim());
+}
+
+function validatePassword(password) {
+  return (
+    typeof password === 'string' &&
+    password.length >= PASSWORD_MIN_LENGTH &&
+    password.length <= PASSWORD_MAX_LENGTH
+  );
+}
+
+function validateSecretQuestion(question) {
+  return (
+    typeof question === 'string' &&
+    question.trim().length >= SECRET_QUESTION_MIN &&
+    question.length <= SECRET_QUESTION_MAX
+  );
+}
+
+function validateSecretAnswer(answer) {
+  return (
+    typeof answer === 'string' &&
+    answer.trim().length >= SECRET_ANSWER_MIN &&
+    answer.length <= SECRET_ANSWER_MAX
+  );
+}
+
 async function registerWithPseudo(req, res) {
   try {
     const { pseudo, password, secretQuestion, secretAnswer } = req.body;
@@ -153,6 +193,44 @@ async function registerWithPseudo(req, res) {
       return res
         .status(400)
         .json({ error: 'Pseudo, password, secret question, and secret answer are required' });
+    }
+
+    // Honeypot: the register form carries a hidden "email" field that real users
+    // never fill. If it is set, pretend the account was created but write nothing —
+    // bots get a convincing 201 and move on.
+    if (req.body.email) {
+      logger.warn('Registration bot detected (honeypot filled)', {
+        ip: req.ip,
+        pseudo: String(pseudo).slice(0, 50),
+      });
+      return res.status(201).json({
+        success: true,
+        userId: `user_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+        pseudo,
+        message: 'Account created successfully',
+      });
+    }
+
+    // Format/length validation (see constants above)
+    if (!validatePseudo(pseudo)) {
+      return res
+        .status(400)
+        .json({ error: 'Pseudo must be 3-20 characters (letters, numbers, _ or -)' });
+    }
+    if (!validatePassword(password)) {
+      return res.status(400).json({
+        error: `Password must be ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} characters`,
+      });
+    }
+    if (!validateSecretQuestion(secretQuestion)) {
+      return res.status(400).json({
+        error: `Secret question must be ${SECRET_QUESTION_MIN}-${SECRET_QUESTION_MAX} characters`,
+      });
+    }
+    if (!validateSecretAnswer(secretAnswer)) {
+      return res.status(400).json({
+        error: `Secret answer must be ${SECRET_ANSWER_MIN}-${SECRET_ANSWER_MAX} characters`,
+      });
     }
 
     // Check if pseudo already exists (case-insensitive)
@@ -212,6 +290,21 @@ async function requestPasswordReset(req, res) {
       return res
         .status(400)
         .json({ error: 'Pseudo, secret answer, and new password are required' });
+    }
+    if (!validatePseudo(pseudo)) {
+      return res
+        .status(400)
+        .json({ error: 'Pseudo must be 3-20 characters (letters, numbers, _ or -)' });
+    }
+    if (!validateSecretAnswer(secretAnswer)) {
+      return res.status(400).json({
+        error: `Secret answer must be ${SECRET_ANSWER_MIN}-${SECRET_ANSWER_MAX} characters`,
+      });
+    }
+    if (!validatePassword(newPassword)) {
+      return res.status(400).json({
+        error: `New password must be ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} characters`,
+      });
     }
 
     // Find user with secret question (case-insensitive)
@@ -347,6 +440,11 @@ async function changePassword(req, res) {
 
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ error: 'Current password and new password are required' });
+    }
+    if (!validatePassword(newPassword)) {
+      return res.status(400).json({
+        error: `New password must be ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} characters`,
+      });
     }
 
     // The target user comes from the verified token, never from the request body —

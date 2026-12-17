@@ -251,7 +251,9 @@ describe('requestPasswordReset', () => {
     setupDb({ user: null });
     const res = createMockResponse();
     await authController.requestPasswordReset(
-      createMockRequest({ body: { pseudo: 'ghost', secretAnswer: 'blue', newPassword: 'n3w' } }),
+      createMockRequest({
+        body: { pseudo: 'ghost', secretAnswer: 'blue', newPassword: 'n3wpass1' },
+      }),
       res
     );
     expect(res.statusCode).toBe(404);
@@ -261,7 +263,7 @@ describe('requestPasswordReset', () => {
     const res = createMockResponse();
     await authController.requestPasswordReset(
       createMockRequest({
-        body: { pseudo: 'tester', secretAnswer: 'red', newPassword: 'n3w' },
+        body: { pseudo: 'tester', secretAnswer: 'red', newPassword: 'n3wpass1' },
       }),
       res
     );
@@ -296,7 +298,7 @@ describe('changePassword — token-derived userId (authz regression)', () => {
     const res = createMockResponse();
     await authController.changePassword(
       createMockRequest({
-        body: { userId: 'u1', currentPassword: PASSWORD, newPassword: 'n3w' },
+        body: { userId: 'u1', currentPassword: PASSWORD, newPassword: 'n3wpass1' },
       }),
       res
     );
@@ -309,7 +311,7 @@ describe('changePassword — token-derived userId (authz regression)', () => {
     await authController.changePassword(
       createMockRequest({
         cookies: { accessToken: 'garbage' },
-        body: { userId: 'u1', currentPassword: PASSWORD, newPassword: 'n3w' },
+        body: { userId: 'u1', currentPassword: PASSWORD, newPassword: 'n3wpass1' },
       }),
       res
     );
@@ -334,7 +336,7 @@ describe('changePassword — token-derived userId (authz regression)', () => {
     await authController.changePassword(
       createMockRequest({
         cookies: { accessToken: tokenFor('token-user') },
-        body: { userId: 'VICTIM', currentPassword: PASSWORD, newPassword: 'n3w' },
+        body: { userId: 'VICTIM', currentPassword: PASSWORD, newPassword: 'n3wpass1' },
       }),
       res
     );
@@ -350,7 +352,7 @@ describe('changePassword — token-derived userId (authz regression)', () => {
     await authController.changePassword(
       createMockRequest({
         cookies: { accessToken: tokenFor('ghost') },
-        body: { currentPassword: PASSWORD, newPassword: 'n3w' },
+        body: { currentPassword: PASSWORD, newPassword: 'n3wpass1' },
       }),
       res
     );
@@ -362,7 +364,7 @@ describe('changePassword — token-derived userId (authz regression)', () => {
     await authController.changePassword(
       createMockRequest({
         cookies: { accessToken: tokenFor('u1') },
-        body: { currentPassword: 'nope', newPassword: 'n3w' },
+        body: { currentPassword: 'nope', newPassword: 'n3wpass1' },
       }),
       res
     );

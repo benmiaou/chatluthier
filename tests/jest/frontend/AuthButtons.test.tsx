@@ -280,8 +280,8 @@ describe('AuthButtons', () => {
   describe('register modal', () => {
     async function fillRegisterForm({
       pseudo = 'newbie',
-      password = 'abcdef',
-      confirm = 'abcdef',
+      password = 'abcdefgh',
+      confirm = 'abcdefgh',
       question = "First pet's name?",
       answer = 'Cat',
     } = {}) {
@@ -353,19 +353,19 @@ describe('AuthButtons', () => {
       expect(mockAuth.registerWithPseudo).not.toHaveBeenCalled();
     });
 
-    it('rejects a password shorter than 6 characters', async () => {
+    it('rejects a password shorter than 8 characters', async () => {
       renderButtons();
       const dialog = await fillRegisterForm({ password: 'abc', confirm: 'abc' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Sign Up' }));
       expect(
-        (await within(dialog).findAllByText('Password must be at least 6 characters')).length
+        (await within(dialog).findAllByText('Password must be at least 8 characters')).length
       ).toBeGreaterThan(0);
       expect(mockAuth.registerWithPseudo).not.toHaveBeenCalled();
     });
 
     it('rejects mismatched passwords', async () => {
       renderButtons();
-      const dialog = await fillRegisterForm({ password: 'abcdef', confirm: 'abcdeg' });
+      const dialog = await fillRegisterForm({ password: 'abcdefgh', confirm: 'abcdefgi' });
       // inline error on the confirm input
       expect(await within(dialog).findByText('Passwords do not match')).toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Sign Up' }));
@@ -394,9 +394,10 @@ describe('AuthButtons', () => {
       await waitFor(() =>
         expect(mockAuth.registerWithPseudo).toHaveBeenCalledWith(
           'newbie',
-          'abcdef',
+          'abcdefgh',
           "First pet's name?",
-          'Cat'
+          'Cat',
+          ''
         )
       );
       await waitForNoDialog();
@@ -433,9 +434,10 @@ describe('AuthButtons', () => {
       await waitFor(() =>
         expect(mockAuth.registerWithPseudo).toHaveBeenCalledWith(
           'newbie',
-          'abcdef',
+          'abcdefgh',
           "First pet's name?",
-          'Cat'
+          'Cat',
+          ''
         )
       );
     });
@@ -485,9 +487,10 @@ describe('AuthButtons', () => {
       }
       expect(mockAuth.registerWithPseudo).toHaveBeenLastCalledWith(
         'newbie',
-        'abcdef',
+        'abcdefgh',
         "First pet's name?",
-        'Cat'
+        'Cat',
+        ''
       );
     });
   });
@@ -586,7 +589,7 @@ describe('AuthButtons', () => {
       });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Password' }));
       expect(
-        await within(dialog).findByText('Password must be at least 6 characters')
+        await within(dialog).findByText('Password must be at least 8 characters')
       ).toBeInTheDocument();
       expect(mockAuth.requestPasswordReset).not.toHaveBeenCalled();
     });
@@ -598,15 +601,15 @@ describe('AuthButtons', () => {
         target: { value: 'Cat' },
       });
       fireEvent.change(within(dialog).getByLabelText(/^New Password/), {
-        target: { value: 'newpw1' },
+        target: { value: 'newpw1aa' },
       });
       fireEvent.change(within(dialog).getByLabelText(/Confirm New Password/), {
-        target: { value: 'newpw1' },
+        target: { value: 'newpw1aa' },
       });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Password' }));
 
       await waitFor(() =>
-        expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('alice', 'Cat', 'newpw1')
+        expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('alice', 'Cat', 'newpw1aa')
       );
       await waitForNoDialog();
     });
@@ -619,10 +622,10 @@ describe('AuthButtons', () => {
         target: { value: 'Cat' },
       });
       fireEvent.change(within(dialog).getByLabelText(/^New Password/), {
-        target: { value: 'newpw1' },
+        target: { value: 'newpw1aa' },
       });
       fireEvent.change(within(dialog).getByLabelText(/Confirm New Password/), {
-        target: { value: 'newpw1' },
+        target: { value: 'newpw1aa' },
       });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Password' }));
       expect(await within(dialog).findByText('Wrong answer')).toBeInTheDocument();
@@ -638,14 +641,14 @@ describe('AuthButtons', () => {
       const answerInput = within(dialog).getByLabelText(/Secret Answer/);
       fireEvent.change(answerInput, { target: { value: 'Cat' } });
       fireEvent.change(within(dialog).getByLabelText(/^New Password/), {
-        target: { value: 'newpw1' },
+        target: { value: 'newpw1aa' },
       });
       fireEvent.change(within(dialog).getByLabelText(/Confirm New Password/), {
-        target: { value: 'newpw1' },
+        target: { value: 'newpw1aa' },
       });
       fireEvent.keyDown(answerInput, { key: 'Enter' });
       await waitFor(() =>
-        expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('alice', 'Cat', 'newpw1')
+        expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('alice', 'Cat', 'newpw1aa')
       );
     });
 
@@ -658,12 +661,12 @@ describe('AuthButtons', () => {
       });
       const newPw = within(dialog).getByLabelText(/^New Password/);
       const confirmPw = within(dialog).getByLabelText(/Confirm New Password/);
-      fireEvent.change(newPw, { target: { value: 'newpw1' } });
-      fireEvent.change(confirmPw, { target: { value: 'newpw1' } });
+      fireEvent.change(newPw, { target: { value: 'newpw1aa' } });
+      fireEvent.change(confirmPw, { target: { value: 'newpw1aa' } });
 
       fireEvent.keyDown(newPw, { key: 'Enter' });
       await waitFor(() =>
-        expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('alice', 'Cat', 'newpw1')
+        expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('alice', 'Cat', 'newpw1aa')
       );
       fireEvent.keyDown(confirmPw, { key: 'Enter' });
       await waitFor(() =>

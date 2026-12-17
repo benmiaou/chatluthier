@@ -65,7 +65,7 @@ describe('PrivacyModal', () => {
   it('renders the privacy policy content when opened', () => {
     renderWithMantine(<PrivacyModal opened onClose={jest.fn()} />);
     expect(screen.getByText('Privacy Policy')).toBeTruthy();
-    expect(screen.getByText('Last updated: 26/10/2024')).toBeTruthy();
+    expect(screen.getByText('Last updated: 15/12/2026')).toBeTruthy();
     expect(screen.getByText('Information We Collect')).toBeTruthy();
     const mailto = screen.getByText('support@chatluthier.org').closest('a');
     expect(mailto?.getAttribute('href')).toBe('mailto:support@chatluthier.org');

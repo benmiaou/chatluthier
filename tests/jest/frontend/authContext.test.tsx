@@ -404,6 +404,7 @@ describe('AuthContext', () => {
       pseudo: 'New',
       password: 'pw123',
       secretQuestion: 'Pet?',
+      email: '',
       secretAnswer: 'Cat',
     });
     expect(result.current).toMatchObject({

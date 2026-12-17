@@ -26,7 +26,8 @@ function CreditLine({ entry }: Readonly<{ entry: CreditEntry }>): React.JSX.Elem
 
 /**
  * Fixed-place credit feed replacing the old floating toasts.
- * - desktop: scrollable panel under the Session panel;
+ * - desktop: scrollable panel taking the bottom half of the right column,
+ *   under the Session panel;
  * - mobile: single-line banner pinned between the top bar and the main page
  *   (its height is always reserved, so the layout never jumps when a credit
  *   appears or disappears).
@@ -62,7 +63,7 @@ export function CreditFeed({ variant }: Readonly<CreditFeedProps>): React.JSX.El
     <Box
       className="credit-feed-desktop"
       bg="dark.7"
-      style={{ height: SETTINGS.CREDIT_FEED_HEIGHT, borderRadius: 8, overflow: 'hidden' }}
+      style={{ flex: 1, minHeight: 0, borderRadius: 8, overflow: 'hidden' }}
       data-empty={entries.length === 0}
     >
       <Stack gap={2} style={{ height: '100%' }} p="xs">

@@ -318,7 +318,7 @@ describe('authController cov100 - 500 catch blocks', () => {
   it('requestPasswordReset returns 500 when the db throws', async () => {
     db.queryOne = jest.fn().mockRejectedValue(new Error('db down'));
     const req = createMockRequest({
-      body: { pseudo: 'x', secretAnswer: 'blue', newPassword: 'newpass123' },
+      body: { pseudo: 'tester', secretAnswer: 'blue', newPassword: 'newpass123' },
     });
     const res = createMockResponse();
 
@@ -364,7 +364,7 @@ describe('authController cov100 - 500 catch blocks', () => {
   it('changePassword returns 500 when the db throws after token verification', async () => {
     db.queryOne = jest.fn().mockRejectedValue(new Error('db down'));
     const req = createMockRequest({
-      body: { currentPassword: 'old', newPassword: 'new' },
+      body: { currentPassword: 'old', newPassword: 'newpass123' },
       cookies: { accessToken: signAccess({ userId: 'u1', pseudo: 'p' }) },
     });
     const res = createMockResponse();

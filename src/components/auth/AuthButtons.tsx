@@ -89,6 +89,9 @@ export function AuthButtons(): React.ReactElement {
 
   const [registerSecretAnswer, setRegisterSecretAnswer] = useState('');
 
+  // Honeypot field — rendered off-screen, only bots fill it
+  const [registerEmail, setRegisterEmail] = useState('');
+
   const [error, setError] = useState('');
 
   const [passwordResetModalOpen, setPasswordResetModalOpen] = useState(false);
@@ -118,7 +121,7 @@ export function AuthButtons(): React.ReactElement {
   }, [registerPassword, registerConfirmPassword]);
 
   const passwordStrongEnough = useMemo(() => {
-    return registerPassword.length >= 6;
+    return registerPassword.length >= 8;
   }, [registerPassword]);
 
   // Pseudo availability check (debounced to avoid too many requests)
@@ -185,7 +188,7 @@ export function AuthButtons(): React.ReactElement {
       // Check validation states
 
       if (!passwordStrongEnough) {
-        setError('Password must be at least 6 characters');
+        setError('Password must be at least 8 characters');
 
         return;
       }
@@ -217,7 +220,9 @@ export function AuthButtons(): React.ReactElement {
 
         registerSecretQuestion,
 
-        registerSecretAnswer
+        registerSecretAnswer,
+
+        registerEmail
       );
 
       setRegisterModalOpen(false);
@@ -231,6 +236,8 @@ export function AuthButtons(): React.ReactElement {
       setRegisterSecretQuestion('');
 
       setRegisterSecretAnswer('');
+
+      setRegisterEmail('');
     } catch (_error) {
       handleError(_error, 'AuthButtons.handleRegister');
       setError('Registration failed');
@@ -299,8 +306,8 @@ export function AuthButtons(): React.ReactElement {
 
       // Validate password length
 
-      if (resetNewPassword.length < 6) {
-        setError('Password must be at least 6 characters');
+      if (resetNewPassword.length < 8) {
+        setError('Password must be at least 8 characters');
 
         return;
       }
@@ -494,13 +501,13 @@ export function AuthButtons(): React.ReactElement {
 
           <PasswordInput
             label="Password"
-            placeholder="Choose a password (min 6 characters)"
+            placeholder="Choose a password (min 8 characters)"
             value={registerPassword}
             onChange={(e) => setRegisterPassword(e.target.value)}
             required
             error={
               registerPassword && !passwordStrongEnough
-                ? 'Password must be at least 6 characters'
+                ? 'Password must be at least 8 characters'
                 : ''
             }
             onKeyDown={(e) => {
@@ -548,6 +555,18 @@ export function AuthButtons(): React.ReactElement {
                 handleRegister();
               }
             }}
+          />
+
+          {/* Honeypot: invisible to humans, irresistible to bots — the server
+              silently discards registrations where this field is filled. */}
+          <TextInput
+            label="Email"
+            aria-hidden="true"
+            tabIndex={-1}
+            autoComplete="off"
+            value={registerEmail}
+            onChange={(e) => setRegisterEmail(e.target.value)}
+            style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
           />
 
           {error && (
@@ -646,7 +665,7 @@ export function AuthButtons(): React.ReactElement {
 
           <PasswordInput
             label="New Password"
-            placeholder="Choose a new password"
+            placeholder="Choose a new password (min 8 characters)"
             value={resetNewPassword}
             onChange={(e) => setResetNewPassword(e.target.value)}
             required

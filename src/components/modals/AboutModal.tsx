@@ -13,10 +13,7 @@ export function AboutModal({
   return (
     <InfoModal opened={opened} onClose={onClose} title="About Le Chat Luthier">
       <Text mb="md" style={{ textAlign: 'justify', lineHeight: 1.7 }}>
-        Welcome to <strong>Le Chat Luthier</strong>, your immersive sound companion for enhancing
-        role-playing games, storytelling sessions, or any experience that benefits from atmospheric
-        audio. Our platform offers a rich collection of background music, ambiance sounds, and a
-        versatile soundboard to bring your narratives to life.
+        Le Chat Luthier is a little sound companion for tabletop RPGs and storytelling sessions.
       </Text>
 
       <Title order={2} mb="sm">
@@ -24,9 +21,7 @@ export function AboutModal({
       </Title>
 
       <Text mb="md" style={{ textAlign: 'justify', lineHeight: 1.7 }}>
-        At Le Chat Luthier, we believe in the power of sound to transform experiences. Our mission
-        is to provide an easy-to-use platform where game masters, storytellers, and enthusiasts can
-        access audio to elevate their sessions.
+        No setup, no account needed to get started — just pick a sound and play.
       </Text>
 
       <Title order={2} mb="sm">
@@ -35,27 +30,26 @@ export function AboutModal({
 
       <List mb="md" spacing="xs">
         <List.Item>
-          <strong>Background Music:</strong> Choose from various themes like calm, dynamic, or
-          intense to match the scene&apos;s mood.
+          <strong>Background music:</strong> tracks sorted by mood so the score can follow the
+          scene.
         </List.Item>
 
         <List.Item>
-          <strong>Ambiance Sounds:</strong> Layer ambient noises to create immersive environments.
+          <strong>Ambiance sounds:</strong> Sound loops with individual volume sliders.
         </List.Item>
 
         <List.Item>
-          <strong>Soundboard:</strong> Access a library of sound effects to enhance storytelling
-          moments.
+          <strong>Soundboard:</strong> one-click effects.
         </List.Item>
 
         <List.Item>
-          <strong>Customizable Playlists:</strong> Create and edit your own sound sets (available
-          upon login).
+          <strong>Custom playlists:</strong> tweak the sound sets and save your own once you’re
+          logged in.
         </List.Item>
 
         <List.Item>
-          <strong>Real-Time Collaboration:</strong> Synchronize audio with remote players via shared
-          sessions.
+          <strong>Shared sessions:</strong> everyone hears the same sound at the same time through a
+          simple session link.
         </List.Item>
       </List>
 
@@ -64,8 +58,8 @@ export function AboutModal({
       </Title>
 
       <Text mb="md" style={{ textAlign: 'justify', lineHeight: 1.7 }}>
-        All sounds on our platform are under Creative Commons licenses. Every time a sound is
-        played, credits are shown to acknowledge the talented creators who made them available.
+        Everything you hear here is released under a Creative Commons license. Whenever a sound
+        plays, we show who made it, the artists deserve the credit, and you get to discover them.
       </Text>
 
       <Title order={2} mb="sm">
@@ -73,18 +67,7 @@ export function AboutModal({
       </Title>
 
       <Text mb="md" style={{ textAlign: 'justify', lineHeight: 1.7 }}>
-        The name translates to &quot;The Luthier Cat&quot; in French. A luthier is a craftsman who
-        builds or repairs string instruments. Our platform aims to be the artisan of audio
-        experiences &mdash; crafting the perfect soundscape for your adventures.
-      </Text>
-
-      <Title order={2} mb="sm">
-        Get Started
-      </Title>
-
-      <Text mb="md" style={{ lineHeight: 1.7 }}>
-        No registration is required to use the basic features. For advanced options like editing
-        sounds and saving custom playlists, please create an account with a username and password.
+        It means &quot;The Luthier Cat&quot;. A luthier builds and repairs string instruments;
       </Text>
 
       <Title order={2} mb="sm">
@@ -92,8 +75,8 @@ export function AboutModal({
       </Title>
 
       <Text style={{ lineHeight: 1.7 }}>
-        Have questions or feedback? Reach out at{' '}
-        <Anchor href="mailto:support@chatluthier.org">support@chatluthier.org</Anchor>.
+        A question, an idea, a sound we’re missing? at{' '}
+        <Anchor href="mailto:support@chatluthier.org">support@chatluthier.org</Anchor>
       </Text>
     </InfoModal>
   );

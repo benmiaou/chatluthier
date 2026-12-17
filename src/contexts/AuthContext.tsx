@@ -31,7 +31,8 @@ interface AuthContextValue extends AuthState {
     pseudo: string,
     password: string,
     secretQuestion: string,
-    secretAnswer: string
+    secretAnswer: string,
+    email?: string
   ) => Promise<void>;
   getSecretQuestion: (pseudo: string) => Promise<{ secretQuestion: string }>;
   requestPasswordReset: (
@@ -203,12 +204,19 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
   );
 
   const registerWithPseudo = useCallback(
-    async (pseudo: string, password: string, secretQuestion: string, secretAnswer: string) => {
+    async (
+      pseudo: string,
+      password: string,
+      secretQuestion: string,
+      secretAnswer: string,
+      email = ''
+    ) => {
       let data: { pseudo: string; userId: string; userPicture?: string };
       try {
         data = await apiFetch(EP.register, {
           method: 'POST',
-          body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer }),
+          // "email" is a honeypot field: always empty for real users, filled by bots
+          body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer, email }),
         });
       } catch (err: unknown) {
         // Surface the backend error message (ApiError body is the raw response)

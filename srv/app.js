@@ -29,6 +29,9 @@ if (missingEnvVars.length > 0) {
 // All other helmet headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, etc.) are enabled.
 app.use(helmet({ contentSecurityPolicy: false }));
 app.disable('x-powered-by');
+// Production runs behind nginx, which sets X-Forwarded-For — trust exactly one
+// proxy hop so req.ip is the real client IP (used by the auth rate limiters).
+app.set('trust proxy', 1);
 
 // JSON bodies are small (presets, orders, metadata) — large payloads are file
 // uploads and go through multer, so the JSON limit stays tight (DoS protection)
