@@ -42,7 +42,7 @@ export function AppHeader(): React.ReactElement {
 
   const [reviewOpened, { open: openReview, close: closeReview }] = useDisclosure(false);
 
-  const [menuOpened, { toggle: toggleMenu, close: closeMenu }] = useDisclosure(false);
+  const [menuOpened, { close: closeMenu, set: setMenuOpened }] = useDisclosure(false);
 
   // Single source of truth for header actions — rendered as buttons on desktop,
   // as menu items inside the burger on mobile
@@ -132,15 +132,14 @@ export function AppHeader(): React.ReactElement {
         {/* Right side: burger menu (mobile) + auth buttons */}
 
         <Group gap="sm" wrap="nowrap">
+          {/* Controlled menu: onChange is the single source of truth for open/close
+            (target clicks, click-outside, escape, item clicks). The Burger must NOT
+            carry its own onClick — Menu.Target composes it with its own toggle,
+            which double-toggles the menu (opens then immediately closes). */}
           {actions.length > 0 && (
-            <Menu opened={menuOpened} onClose={closeMenu} position="bottom-end">
+            <Menu opened={menuOpened} onChange={setMenuOpened} position="bottom-end">
               <Menu.Target>
-                <Burger
-                  opened={menuOpened}
-                  onClick={toggleMenu}
-                  hiddenFrom="sm"
-                  aria-label="Open actions menu"
-                />
+                <Burger opened={menuOpened} hiddenFrom="sm" aria-label="Open actions menu" />
               </Menu.Target>
               <Menu.Dropdown>
                 {actions.map((action) => (
