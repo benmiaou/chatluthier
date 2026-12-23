@@ -9,6 +9,8 @@ jest.mock('../../../srv/utils/logger', () => ({
   info: jest.fn(),
   error: jest.fn(),
   warn: jest.fn(),
+  debug: jest.fn(),
+  access: jest.fn(),
 }));
 
 describe('Background Music Socket Server Tests', () => {

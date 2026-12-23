@@ -3,25 +3,22 @@
  */
 
 import { handleError, logWarning, logInfo } from '../../../src/utils/logger';
+import * as Sentry from '@sentry/react';
+
+jest.mock('@sentry/react', () => ({
+  captureException: jest.fn(),
+}));
+
+const mockCaptureException = Sentry.captureException as jest.Mock;
 
 // Mock console methods
 const consoleError = jest.spyOn(console, 'error').mockImplementation();
 const consoleWarn = jest.spyOn(console, 'warn').mockImplementation();
 const consoleInfo = jest.spyOn(console, 'info').mockImplementation();
 
-// Mock Sentry
-const mockSentry = {
-  captureException: jest.fn(),
-};
-
-declare global {
-  let Sentry: typeof mockSentry | undefined;
-}
-
 describe('logger utility', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (global as any).Sentry = mockSentry;
   });
 
   afterAll(() => {
@@ -46,8 +43,6 @@ describe('logger utility', () => {
     it('should not log error in production without Sentry', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
-      (global as any).Sentry = undefined;
-
       const error = new Error('Test error');
       handleError(error, 'test-context');
 
@@ -62,7 +57,7 @@ describe('logger utility', () => {
 
       handleError(error, 'test-context', undefined, metadata);
 
-      expect(mockSentry.captureException).toHaveBeenCalledWith(error, {
+      expect(mockCaptureException).toHaveBeenCalledWith(error, {
         contexts: {
           context: {
             context: 'test-context',
@@ -108,14 +103,14 @@ describe('logger utility', () => {
     });
 
     it('should handle Sentry capture failure gracefully', () => {
-      mockSentry.captureException.mockImplementationOnce(() => {
+      mockCaptureException.mockImplementationOnce(() => {
         throw new Error('Sentry error');
       });
 
       const error = new Error('Test error');
       handleError(error, 'test-context');
 
-      expect(mockSentry.captureException).toHaveBeenCalled();
+      expect(mockCaptureException).toHaveBeenCalled();
       // Should not throw - gracefully handle Sentry errors
     });
 
@@ -125,7 +120,7 @@ describe('logger utility', () => {
 
       handleError(error, 'test-context', fallback);
 
-      expect(mockSentry.captureException).toHaveBeenCalled();
+      expect(mockCaptureException).toHaveBeenCalled();
       expect(fallback).toHaveBeenCalled();
     });
 
@@ -142,8 +137,6 @@ describe('logger utility', () => {
     });
 
     it('should preserve error stack', () => {
-      (global as any).Sentry = undefined;
-
       const error = new Error('Test error');
       const stack = error.stack;
 

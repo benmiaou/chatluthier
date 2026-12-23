@@ -3,6 +3,10 @@ import { AudioPlayer, precacheAudio } from './useAudioPlayer';
 import type { Sound } from '../types/sound';
 import { BackgroundMusicCategories, bgMatchesCategoryAndContext } from '../types/sound';
 import { handleError } from '../utils/logger';
+import { EP } from '../services/endpoints';
+import { fetchMergedSounds } from '../services/sounds';
+import { useAutoLoadSounds } from './useAutoLoadSounds';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 const ASSET_PREFIX = '/assets/background/';
 
@@ -21,9 +25,11 @@ interface BackgroundMusicHook {
   setUserInteracted: (interacted: boolean) => void;
   loadSounds: () => Promise<void>;
   playCategory: (category: BackgroundMusicCategory) => Promise<void>;
-  playSpecificSound: (sound: Sound) => Promise<void>;
+  playSpecificSound: (sound: Sound, startTime?: number) => Promise<void>;
   next: () => void;
   stop: () => void;
+  pause: () => void;
+  resume: () => Promise<void>;
   setVolume: (volume: number) => void;
   handleSetVolume: (volume: number) => void;
   seekTo: (time: number) => void;
@@ -54,7 +60,6 @@ export function useBackgroundMusic(
   const [progress, setProgress] = useState(0);
   const [context, setContext] = useState('All');
   const [userInteracted, setUserInteracted] = useState(false);
-  const [_audioInitialized, _setAudioInitialized] = useState(false);
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const currentCategoryRef = useRef<BackgroundMusicCategory | null>(null);
   const onTrackEndedRef = useRef(onTrackEnded);
@@ -81,41 +86,17 @@ export function useBackgroundMusic(
   // Load sounds
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/backgroundMusic').then((r) => r.json());
-      let userSounds: Sound[] = [];
-      if (userId) {
-        userSounds = await fetch(`/backgroundMusic?userId=${userId}`).then((r) => r.json());
-      }
-
-      const merged = main
-        .map((s) => {
-          const u = userSounds.find((us) => us.filename === s.filename);
-          const base = u ? { ...s, ...u } : s;
-          return { ...base, name: base.name ?? base.display_name ?? base.filename };
-        })
-        .filter((s) => s.isEnabled !== false);
-
+      const merged = await fetchMergedSounds(userId, EP.backgroundMusic);
       setSounds(merged);
-      precacheAudio(merged.filter((s) => s.filename).map((s) => `${ASSET_PREFIX}${s.filename}`));
+      precacheAudio(
+        merged.filter((s) => s.filename).map((s) => `${ASSET_PREFIX}${s.filename}`)
+      ).catch(ignoreRejection);
     } catch (error) {
       handleError(error, 'useBackgroundMusic.loadSounds');
     }
   }, [userId]);
 
-  useEffect(() => {
-    const load = async () => {
-      await loadSounds();
-    };
-    load();
-  }, [loadSounds]);
-
-  useEffect(() => {
-    const handler = () => {
-      loadSounds().catch(() => {});
-    };
-    window.addEventListener('soundsUpdated', handler);
-    return () => window.removeEventListener('soundsUpdated', handler);
-  }, [loadSounds]);
+  useAutoLoadSounds(loadSounds);
 
   // Progress bar
   const startProgressTracking = () => {
@@ -130,19 +111,21 @@ export function useBackgroundMusic(
     }, 500);
   };
 
-  const stopProgressTracking = () => {
+  const stopProgressTracking = (resetProgress = true) => {
     if (progressIntervalRef.current) {
       clearInterval(progressIntervalRef.current);
     }
     progressIntervalRef.current = null;
-    setProgress(0);
+    if (resetProgress) {
+      setProgress(0);
+    }
   };
 
   // Play a specific sound
   const playSpecificSoundRef = useRef<(sound: Sound, startTime?: number) => Promise<void>>(null);
 
   const playSpecificSound = useCallback(
-    async (sound: Sound, _startTime = 0) => {
+    async (sound: Sound, startTime = 0) => {
       setCurrentSound(sound);
 
       const categories: BackgroundMusicCategory[] = [
@@ -155,42 +138,53 @@ export function useBackgroundMusic(
         bgMatchesCategoryAndContext(sound, category, 'all')
       );
 
+      /* istanbul ignore else -- the list always ends with 'all', which matches any sound */
       if (soundCategory) {
         setActiveCategory(soundCategory);
         currentCategoryRef.current = soundCategory;
       }
 
       try {
-        await playerRef.current.play(`${ASSET_PREFIX}${sound.filename}`, volume, () => {
-          const originalCategory = currentCategoryRef.current;
-          const originalContext = context;
+        await playerRef.current.play(
+          `${ASSET_PREFIX}${sound.filename}`,
+          volume,
+          () => {
+            const originalCategory = currentCategoryRef.current;
+            const originalContext = context;
 
-          // Always auto-advance to next track, regardless of session mode
-          setTimeout(() => {
-            if (originalCategory) {
-              const filtered = sounds.filter((s) =>
-                bgMatchesCategoryAndContext(s, originalCategory, originalContext)
-              );
+            // In a session the server drives the playlist (trackEnded → broadcast),
+            // so only auto-advance locally when NOT in a session — otherwise the
+            // track would advance twice (local + server broadcast).
+            if (!sessionIdRef.current) {
+              setTimeout(() => {
+                /* istanbul ignore else -- currentCategoryRef is set before player.play in every path */
+                if (originalCategory) {
+                  const filtered = sounds.filter((s) =>
+                    bgMatchesCategoryAndContext(s, originalCategory, originalContext)
+                  );
 
-              if (filtered.length > 0) {
-                const currentIndex = filtered.findIndex((s) => s.filename === sound.filename);
+                  if (filtered.length > 0) {
+                    const currentIndex = filtered.findIndex((s) => s.filename === sound.filename);
 
-                if (currentIndex >= 0) {
-                  const nextIndex = (currentIndex + 1) % filtered.length;
-                  const nextSound = filtered[nextIndex];
-                  playSpecificSoundRef.current?.(nextSound).catch(() => {});
-                } else {
-                  playSpecificSoundRef.current?.(filtered[0]).catch(() => {});
+                    if (currentIndex >= 0) {
+                      const nextIndex = (currentIndex + 1) % filtered.length;
+                      const nextSound = filtered[nextIndex];
+                      playSpecificSoundRef.current?.(nextSound).catch(ignoreRejection);
+                    } else {
+                      playSpecificSoundRef.current?.(filtered[0]).catch(ignoreRejection);
+                    }
+                  }
                 }
-              }
+              }, 0);
             }
-          }, 0);
 
-          // Notify server for session synchronization
-          if (onTrackEndedRef.current) {
-            onTrackEndedRef.current();
-          }
-        });
+            // Notify server for session synchronization (leader only)
+            if (onTrackEndedRef.current) {
+              onTrackEndedRef.current();
+            }
+          },
+          startTime
+        );
 
         setIsPlaying(true);
         startProgressTracking();
@@ -229,30 +223,38 @@ export function useBackgroundMusic(
         const originalCategory = currentCategoryRef.current;
         const originalContext = context;
 
-        // Always auto-advance to next track, regardless of session mode
-        setTimeout(() => {
-          if (originalCategory) {
-            const filteredSounds = sounds.filter((s) =>
-              bgMatchesCategoryAndContext(s, originalCategory, originalContext)
-            );
-
-            if (filteredSounds.length > 0) {
-              const currentIndex = filteredSounds.findIndex(
-                (s) => s.filename === currentSoundForHandler.filename
+        // In a session the server drives the playlist — no local auto-advance
+        if (!sessionIdRef.current) {
+          setTimeout(() => {
+            /* istanbul ignore else -- currentCategoryRef is set before player.play in every path */
+            if (originalCategory) {
+              const filteredSounds = sounds.filter((s) =>
+                bgMatchesCategoryAndContext(s, originalCategory, originalContext)
               );
 
-              if (currentIndex >= 0) {
-                const nextIndex = (currentIndex + 1) % filteredSounds.length;
-                const nextSound = filteredSounds[nextIndex];
-                setActiveCategory(originalCategory);
-                playSpecificSoundRef.current?.(nextSound).catch(() => {});
-              } else {
-                setActiveCategory(originalCategory);
-                playSpecificSoundRef.current?.(filteredSounds[0]).catch(() => {});
+              if (filteredSounds.length > 0) {
+                const currentIndex = filteredSounds.findIndex(
+                  (s) => s.filename === currentSoundForHandler.filename
+                );
+
+                if (currentIndex >= 0) {
+                  const nextIndex = (currentIndex + 1) % filteredSounds.length;
+                  const nextSound = filteredSounds[nextIndex];
+                  setActiveCategory(originalCategory);
+                  playSpecificSoundRef.current?.(nextSound).catch(ignoreRejection);
+                } else {
+                  setActiveCategory(originalCategory);
+                  playSpecificSoundRef.current?.(filteredSounds[0]).catch(ignoreRejection);
+                }
               }
             }
-          }
-        }, 0);
+          }, 0);
+        }
+
+        // Notify server for session synchronization (leader only)
+        if (onTrackEndedRef.current) {
+          onTrackEndedRef.current();
+        }
       });
 
       setIsPlaying(true);
@@ -273,15 +275,48 @@ export function useBackgroundMusic(
     }
     const currentIndex = filteredSounds.findIndex((s) => s.filename === currentSound?.filename);
     const nextIndex = (currentIndex + 1) % filteredSounds.length;
-    playSpecificSoundRef.current?.(filteredSounds[nextIndex]).catch(() => {});
+    playSpecificSoundRef.current?.(filteredSounds[nextIndex]).catch(ignoreRejection);
   }, [activeCategory, sounds, context, currentSound?.filename, playSpecificSoundRef]);
 
   const stop = useCallback(() => {
     playerRef.current.stop();
     setIsPlaying(false);
-    setCurrentSound(null);
+    // Keep currentSound selected so playback can be restarted directly
+    // (AudioPlayer.stop rewinds to 0 but keeps the loaded src).
     stopProgressTracking();
   }, []);
+
+  const pause = useCallback(() => {
+    playerRef.current.pause();
+    setIsPlaying(false);
+    // Keep the progress value so resume continues where playback stopped
+    stopProgressTracking(false);
+  }, []);
+
+  const resume = useCallback(async () => {
+    if (!currentSound) {
+      return;
+    }
+    const el = playerRef.current.getElement();
+    // istanbul ignore next -- split('/') always returns at least one element so
+    // pop() is defined; the ?? only satisfies the TypeScript signature.
+    const loadedFile = decodeURIComponent(el.src.split('/').pop() ?? '');
+    if (el.src && loadedFile === currentSound.filename) {
+      // Same track already loaded: resume where we were (pause) or from the
+      // beginning (stop rewinds currentTime but keeps the src).
+      try {
+        await el.play();
+        setIsPlaying(true);
+        startProgressTracking();
+      } catch (error) {
+        handleError(error, 'useBackgroundMusic.resume');
+        setIsPlaying(false);
+      }
+      return;
+    }
+    // Nothing loaded for this track yet: start it from the beginning
+    await playSpecificSound(currentSound);
+  }, [currentSound, playSpecificSound]);
 
   const handleSetVolume = useCallback((v: number) => {
     setVolume(v);
@@ -405,6 +440,8 @@ export function useBackgroundMusic(
     playSpecificSound,
     next,
     stop,
+    pause,
+    resume,
     setVolume: handleSetVolume,
     handleSetVolume,
     seekTo,

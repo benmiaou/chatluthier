@@ -7,6 +7,8 @@ module.exports = {
     {
       displayName: 'backend',
       testEnvironment: 'node',
+      // Default test secrets (CI has no .env / srv/Tokens) — see the file header.
+      setupFiles: ['<rootDir>/tests/jest/setupBackend.js'],
       testMatch: [
         '<rootDir>/tests/jest/unit/**/*.test.js',
         '<rootDir>/tests/jest/integration/**/*.test.js',
@@ -15,8 +17,16 @@ module.exports = {
         'srv/**/*.js',
         '!srv/server.js',
         '!srv/server-with-logs.js',
-        '!srv/sockets/**', // WebSocket server has integration tests
+        // NOTE: the runtime coverage options come from globalConfig.collectCoverageFrom
+        // (empty here), so ANY file required by tests gets instrumented unless excluded
+        // below. tests/jest/utils/testHelpers.js was leaking into the backend report
+        // through this path; coveragePathIgnorePatterns is the effective exclusion.
+        '!tests/**',
       ],
+      // Exclude test helpers from instrumentation in the backend project only:
+      // with projects, the runtime instruments every required file not matched here
+      // (jest-runner uses globalConfig.collectCoverageFrom, which is empty at root).
+      coveragePathIgnorePatterns: ['/node_modules/', '<rootDir>/tests/'],
       coverageThreshold: {
         global: {
           branches: 50,

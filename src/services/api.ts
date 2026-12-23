@@ -11,28 +11,70 @@ interface RequestInit {
 type BodyInit = Blob | FormData | URLSearchParams | ReadableStream<Uint8Array> | string;
 type RequestCredentials = 'omit' | 'same-origin' | 'include';
 
-export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    ...options,
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`API ${path} failed (${res.status}): ${text}`);
+/** Error thrown by apiFetch/apiUpload on non-2xx responses. Carries status + raw body. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: string;
+
+  constructor(path: string, status: number, body: string) {
+    super(`API ${path} failed (${status}): ${body}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
   }
-  return res.json() as Promise<T>;
+
+  /** Parsed JSON body if the error response was JSON, null otherwise */
+  json(): unknown {
+    try {
+      return JSON.parse(this.body);
+    } catch {
+      return null;
+    }
+  }
 }
 
-export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+/** Read the body as text, tolerating test mocks that only implement json() */
+async function readBody(res: Response): Promise<string> {
+  if (typeof res.text === 'function') {
+    return res.text();
+  }
+  try {
+    return JSON.stringify(await res.json());
+  } catch {
+    return '';
+  }
+}
+
+async function parseJson<T>(res: Response): Promise<T> {
+  const text = await readBody(res);
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+/**
+ * Central fetch wrapper: always sends credentials (JWT cookies), JSON content-type
+ * (unless overridden), prefixes BASE, throws ApiError on non-2xx.
+ */
+export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
-    method: 'POST',
+    ...options,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+  });
+  if (!res.ok) {
+    throw new ApiError(path, res.status ?? 500, await readBody(res));
+  }
+  return parseJson<T>(res);
+}
+
+/** Upload wrapper for multipart FormData (no JSON content-type — browser sets the boundary). */
+export async function apiUpload<T>(path: string, formData: FormData, method = 'POST'): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
     body: formData,
     credentials: 'include',
   });
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Upload ${path} failed (${res.status}): ${text}`);
+    throw new ApiError(path, res.status ?? 500, await readBody(res));
   }
-  return res.json() as Promise<T>;
+  return parseJson<T>(res);
 }

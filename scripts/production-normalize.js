@@ -2,7 +2,9 @@
 // Processes ALL audio files in srv_sound_data
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+// execFileSync: file paths are passed as arguments, never interpolated into a
+// shell command string (a file name with $( ) or quotes would be executed)
+const { execFileSync } = require('child_process');
 
 // Path to the srv_sound_data directory
 const soundDataDir = path.join(__dirname, '..', 'srv_sound_data');
@@ -14,8 +16,11 @@ const tolerance = 0.5; // ±0.5 LUFS tolerance
 // Function to get LUFS level using FFmpeg
 function getLUFS(filePath) {
   try {
-    const command = `ffmpeg -i "${filePath}" -af loudnorm=print_format=summary -f null - 2>&1`;
-    const output = execSync(command, { encoding: 'utf8', timeout: 30000 });
+    const output = execFileSync(
+      'ffmpeg',
+      ['-i', filePath, '-af', 'loudnorm=print_format=summary', '-f', 'null', '-'],
+      { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
 
     // Extract input integrated LUFS from FFmpeg output
     const lufsMatch = output.match(/Input Integrated:\s+([-\d.]+)/);
@@ -50,8 +55,11 @@ function normalizeFile(filePath, currentLUFS) {
     const tempFilePath = filePath + '.normalizing' + ext;
 
     // Apply volume adjustment using FFmpeg volume filter
-    const command = `ffmpeg -i "${filePath}" -af "volume=${volumeAdjustment}dB" -y "${tempFilePath}"`;
-    execSync(command, { stdio: 'pipe', timeout: 60000 });
+    execFileSync(
+      'ffmpeg',
+      ['-i', filePath, '-af', `volume=${volumeAdjustment}dB`, '-y', tempFilePath],
+      { stdio: 'pipe', timeout: 60000 }
+    );
 
     // Verify the result
     const resultLUFS = getLUFS(tempFilePath);
@@ -63,8 +71,11 @@ function normalizeFile(filePath, currentLUFS) {
         const fineAdjustment = targetLUFS - resultLUFS;
 
         const fineTempPath = filePath + '.fine' + ext;
-        const fineCommand = `ffmpeg -i "${tempFilePath}" -af "volume=${fineAdjustment}dB" -y "${fineTempPath}"`;
-        execSync(fineCommand, { stdio: 'pipe', timeout: 60000 });
+        execFileSync(
+          'ffmpeg',
+          ['-i', tempFilePath, '-af', `volume=${fineAdjustment}dB`, '-y', fineTempPath],
+          { stdio: 'pipe', timeout: 60000 }
+        );
 
         fs.unlinkSync(tempFilePath);
         fs.renameSync(fineTempPath, tempFilePath);
@@ -78,7 +89,7 @@ function normalizeFile(filePath, currentLUFS) {
     console.log(`✅ Normalized: ${relativePath}`);
     return true;
   } catch (error) {
-    console.error(`❌ Error normalizing ${filePath}:`, error.message);
+    console.error(`Error normalizing ${filePath}:`, error.message);
     // Clean up temp file if it exists
     const ext = path.extname(filePath);
     const tempFilePath = filePath + '.normalizing' + ext;
@@ -134,7 +145,7 @@ function scanAndNormalize(directory) {
           optimalFiles++;
         }
       } else {
-        console.log(`❌ Error reading: ${relativePath}`);
+        console.log(`Error reading: ${relativePath}`);
         errorFiles++;
       }
     }
@@ -163,15 +174,15 @@ function main() {
 
   // Check if FFmpeg is available
   try {
-    execSync('ffmpeg -version', { stdio: 'pipe' });
+    execFileSync('ffmpeg', ['-version'], { stdio: 'pipe' });
   } catch (error) {
-    console.error('❌ Error: FFmpeg is not installed or not available in PATH.');
+    console.error('Error: FFmpeg is not installed or not available in PATH.');
     console.error('Please install FFmpeg and ensure it is in your system PATH.');
     return;
   }
 
   if (!fs.existsSync(soundDataDir)) {
-    console.error(`❌ Directory not found: ${soundDataDir}`);
+    console.error(`Directory not found: ${soundDataDir}`);
     return;
   }
 
@@ -191,7 +202,7 @@ function main() {
   console.log(`Total files processed: ${result.totalFiles}`);
   console.log(`🟢 Already optimal: ${result.optimalFiles}`);
   console.log(`🔧 Successfully normalized: ${result.normalizedFiles}`);
-  console.log(`❌ Files with errors: ${result.errorFiles}`);
+  console.log(`Files with errors: ${result.errorFiles}`);
   console.log(
     `📈 Compliance rate: ${((result.optimalFiles / result.totalFiles) * 100).toFixed(1)}%`
   );

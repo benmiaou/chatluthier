@@ -9,7 +9,9 @@ import {
 } from 'react';
 import React from 'react';
 import { handleError } from '../utils/logger';
-import { apiFetch } from '../services/api';
+import { apiFetch, ApiError } from '../services/api';
+import { EP } from '../services/endpoints';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 interface AuthState {
   isSignedIn: boolean;
@@ -24,13 +26,14 @@ interface AuthContextValue extends AuthState {
   isSignedIn: boolean;
   userName: string | null;
   userPicture: string | null; // Add this line
-  signOut: () => Promise<void>;
+  signOut: () => void;
   loginWithPseudo: (pseudo: string, password: string, rememberMe?: boolean) => Promise<void>;
   registerWithPseudo: (
     pseudo: string,
     password: string,
     secretQuestion: string,
-    secretAnswer: string
+    secretAnswer: string,
+    email?: string
   ) => Promise<void>;
   getSecretQuestion: (pseudo: string) => Promise<{ secretQuestion: string }>;
   requestPasswordReset: (
@@ -52,7 +55,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
     token: null,
   });
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(() => {
     // Clear pseudo from localStorage
     localStorage.removeItem('userPseudo');
     setAuth({
@@ -64,11 +67,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       token: null,
     });
 
-    // Notify WebSocket to clear pseudo for current session if connected
-    // Delay by 5 seconds to ensure WebSocket connection is established
-    setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: null } }));
-    }, 5000);
+    // Notify WebSocket to clear pseudo for current session if connected.
+    // SocketContext also re-applies the current pseudo on every (re)subscribe,
+    // so no artificial delay is needed here.
+    window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: null } }));
   }, []);
 
   // Check for existing session on initial load
@@ -85,7 +87,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
             userPicture?: string;
             isAdmin?: boolean;
             error?: string;
-          }>('/check-session');
+          }>(EP.checkSession);
 
           if (data.isSignedIn) {
             setAuth({
@@ -97,10 +99,12 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
               token: null,
             });
           }
-        } catch (_sessionErr) {
+        } catch {
+          // Session check error is intentionally swallowed here: an expired or
+          // invalid token is the expected case, so we fall back to refresh below.
           // If session check fails, try to refresh the token
           try {
-            await apiFetch('/refresh-token', { method: 'POST' });
+            await apiFetch(EP.refreshToken, { method: 'POST' });
 
             // After successful refresh, try session check again
             const retryData = await apiFetch<{
@@ -110,7 +114,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
               pseudo?: string;
               userPicture?: string;
               isAdmin?: boolean;
-            }>('/check-session');
+            }>(EP.checkSession);
 
             if (retryData.isSignedIn) {
               setAuth({
@@ -122,24 +126,13 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
                 token: null,
               });
             }
-          } catch (_refreshErr) {
-            // FALLBACK: Check localStorage for tokens (development workaround)
-            const storedUser = localStorage.getItem('persistentUser');
-            if (storedUser) {
-              try {
-                const userData = JSON.parse(storedUser);
-                setAuth({
-                  isSignedIn: true,
-                  userId: userData.userId ?? null,
-                  userName: userData.userName,
-                  userPicture: userData.userPicture || null,
-                  isAdmin: userData.isAdmin || false,
-                  token: null,
-                });
-              } catch (_localStorageErr) {
-                // Silent error handling for localStorage parsing
-              }
-            }
+          } catch {
+            // Refresh error is intentionally swallowed: it means the session is
+            // no longer valid, so we clean up and sign out instead of throwing.
+            // No localStorage fallback: auth state must come from the server
+            // (a client-stored isAdmin/userId would be spoofable). Clean up any
+            // legacy "persistentUser" key left by older versions.
+            localStorage.removeItem('persistentUser');
           }
         }
       } catch (err: unknown) {
@@ -149,7 +142,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
     // Add a small delay to ensure page is fully loaded before checking session
     const sessionTimeout = setTimeout(() => {
-      checkSession();
+      checkSession().catch(ignoreRejection);
     }, 1000); // 500ms delay
 
     return () => {
@@ -167,15 +160,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
     const refreshInterval = setInterval(
       async () => {
         try {
-          const res = await fetch('/refresh-token', {
-            method: 'POST',
-            credentials: 'include',
-          });
-
-          if (!res.ok) {
-            // If refresh fails, sign out the user
-            signOut();
-          }
+          // apiFetch throws ApiError on non-2xx — treat any failure as "sign out"
+          await apiFetch(EP.refreshToken, { method: 'POST' });
         } catch (err: unknown) {
           handleError(err, 'AuthContext.tokenRefresh');
           signOut();
@@ -196,7 +182,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
         pseudo: string;
         isAdmin: boolean;
         userPicture?: string;
-      }>('/login', {
+      }>(EP.login, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pseudo, password: _password, rememberMe }),
@@ -204,22 +190,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
       // Store pseudo in localStorage for WebSocket session tracking
       localStorage.setItem('userPseudo', data.pseudo);
-
-      // Also store user data in localStorage as fallback for cookie issues
-      if (rememberMe) {
-        // Store complete user data for session persistence fallback
-        const persistentUser = {
-          userId: data.userId,
-          userName: data.pseudo,
-          userPicture: data.userPicture,
-          isAdmin: data.isAdmin ?? false,
-          timestamp: new Date().toISOString(),
-        };
-        localStorage.setItem('persistentUser', JSON.stringify(persistentUser));
-      } else {
-        // Clear fallback data if not using remember me
-        localStorage.removeItem('persistentUser');
-      }
+      // Legacy cleanup: never store auth data (isAdmin/userId) client-side
+      localStorage.removeItem('persistentUser');
 
       setAuth({
         isSignedIn: true,
@@ -231,41 +203,34 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       });
 
       // Notify WebSocket to update pseudo for current session if connected
-      // Delay by 5 seconds to ensure WebSocket connection is established
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
-      }, 5000);
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
     },
     []
   );
 
   const registerWithPseudo = useCallback(
-    async (pseudo: string, password: string, secretQuestion: string, secretAnswer: string) => {
-      const res = await fetch('/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer }),
-        credentials: 'include',
-      });
-
-      const responseText = await res.text();
-
-      if (!res.ok) {
-        // Registration failed
-        try {
-          const errorData = JSON.parse(responseText);
-          const errorMessage = errorData.error || 'Registration failed';
-          throw new Error(errorMessage);
-        } catch {
-          // Try to extract error message from JSON string if parsing failed
-          const errorRegex = /"error":"([^"]+)"/g;
-          const jsonMatch = errorRegex.exec(responseText);
-          const errorMessage = jsonMatch ? jsonMatch[1] : responseText || 'Registration failed';
-          throw new Error(errorMessage);
+    async (
+      pseudo: string,
+      password: string,
+      secretQuestion: string,
+      secretAnswer: string,
+      email = ''
+    ) => {
+      let data: { pseudo: string; userId: string; userPicture?: string };
+      try {
+        data = await apiFetch(EP.register, {
+          method: 'POST',
+          // "email" is a honeypot field: always empty for real users, filled by bots
+          body: JSON.stringify({ pseudo, password, secretQuestion, secretAnswer, email }),
+        });
+      } catch (err: unknown) {
+        // Surface the backend error message (ApiError body is the raw response)
+        if (err instanceof ApiError) {
+          const errorData = err.json() as { error?: string } | null;
+          throw new Error(errorData?.error || err.body || 'Registration failed');
         }
+        throw err;
       }
-
-      const data = JSON.parse(responseText);
       // Store pseudo in localStorage for WebSocket session tracking
       localStorage.setItem('userPseudo', data.pseudo);
 
@@ -279,47 +244,42 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
       });
 
       // Notify WebSocket to update pseudo for current session if connected
-      // Delay by 5 seconds to ensure WebSocket connection is established
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
-      }, 5000);
+      window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: data.pseudo } }));
     },
     []
   );
 
   const requestPasswordReset = useCallback(
     async (pseudo: string, secretAnswer: string, newPassword: string) => {
-      const res = await fetch('/request-password-reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pseudo, secretAnswer, newPassword }),
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || 'Password reset failed');
+      try {
+        return await apiFetch<void>(EP.requestPasswordReset, {
+          method: 'POST',
+          body: JSON.stringify({ pseudo, secretAnswer, newPassword }),
+        });
+      } catch (err: unknown) {
+        if (err instanceof ApiError) {
+          const errorData = err.json() as { error?: string } | null;
+          throw new Error(errorData?.error || 'Password reset failed');
+        }
+        throw err;
       }
-
-      return await res.json();
     },
     []
   );
 
   const getSecretQuestion = useCallback(async (pseudo: string) => {
-    const res = await fetch('/get-secret-question', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pseudo }),
-      credentials: 'include',
-    });
-
-    if (!res.ok) {
-      const errorData = await res.json();
-      throw new Error(errorData.error || 'Failed to retrieve secret question');
+    try {
+      return await apiFetch<{ secretQuestion: string }>(EP.getSecretQuestion, {
+        method: 'POST',
+        body: JSON.stringify({ pseudo }),
+      });
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        const errorData = err.json() as { error?: string } | null;
+        throw new Error(errorData?.error || 'Failed to retrieve secret question');
+      }
+      throw err;
     }
-
-    return await res.json();
   }, []);
 
   const contextValue = useMemo(

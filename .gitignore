@@ -152,3 +152,6 @@ LeChat/
 scripts/deploy-prod.bat
 scripts/deploy-dev.bat
 temp_dev_nginx.conf
+
+# Notes de travail locales (audit, TODO) — non versionnées
+TODO.md

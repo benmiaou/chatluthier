@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { notifications } from '@mantine/notifications';
 import type { Sound } from '../types/sound';
 import { handleError } from '../utils/logger';
+import { apiFetch } from '../services/api';
+import { EP, withQuery } from '../services/endpoints';
+import { fetchMergedSounds } from '../services/sounds';
+import { useAutoLoadSounds } from './useAutoLoadSounds';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 const ASSET_PREFIX = '/assets/ambiance/';
 
@@ -37,26 +43,13 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
 
   const loadSounds = useCallback(async () => {
     try {
-      const main: Sound[] = await fetch('/ambianceSounds').then((r) => r.json());
-      let userSounds: Sound[] = [];
-      if (userId) {
-        userSounds = await fetch(`/ambianceSounds?userId=${userId}`).then((r) => r.json());
-      }
-      const merged = main.map((s) => {
-        const u = userSounds.find((us) => us.filename === s.filename);
-        const base = u ? { ...s, ...u } : s;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return { ...base, name: base.name ?? (base as any).display_name ?? base.filename };
+      const merged = await fetchMergedSounds(userId, EP.ambianceSounds);
+      const newBars: AmbianceBar[] = merged.map((sound) => {
+        const audio = new Audio(`${ASSET_PREFIX}${sound.filename}`);
+        audio.loop = true;
+        audio.volume = 0;
+        return { sound, volume: 0, audio };
       });
-
-      const newBars: AmbianceBar[] = merged
-        .filter((s) => s.isEnabled !== false)
-        .map((sound) => {
-          const audio = new Audio(`${ASSET_PREFIX}${sound.filename}`);
-          audio.loop = true;
-          audio.volume = 0;
-          return { sound, volume: 0, audio };
-        });
 
       barsRef.current = newBars;
       setBars(newBars);
@@ -65,20 +58,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
     }
   }, [userId]);
 
-  useEffect(() => {
-    const load = async () => {
-      await loadSounds();
-    };
-    load();
-  }, [loadSounds]);
-
-  useEffect(() => {
-    const handler = () => {
-      loadSounds().catch(() => {});
-    };
-    window.addEventListener('soundsUpdated', handler);
-    return () => window.removeEventListener('soundsUpdated', handler);
-  }, [loadSounds]);
+  useAutoLoadSounds(loadSounds);
 
   // ─── Volume control ───────────────────────────────────────────────────────
 
@@ -91,7 +71,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
         if (error.name === 'NotAllowedError') {
           setTimeout(() => {
             if (bar.audio.paused && bar.audio.volume > 0) {
-              bar.audio.play().catch(() => {});
+              bar.audio.play().catch(ignoreRejection);
             }
           }, 100);
         }
@@ -162,7 +142,9 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       return;
     }
     try {
-      const data = await fetch(`/load-presets?userId=${userId}`).then((r) => r.json());
+      const data = await apiFetch<{ presets?: Record<string, Record<string, number>> }>(
+        withQuery(EP.loadPresets, { userId })
+      );
       setPresets(data?.presets ?? {});
     } catch {
       /* ignore */
@@ -175,13 +157,21 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
         return;
       }
       const status = getStatus();
-      setPresets((prev) => ({ ...prev, [name]: status }));
-      await fetch('/save-preset', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, presetName: name, presetData: status }),
-      });
+      try {
+        await apiFetch(EP.savePreset, {
+          method: 'POST',
+          body: JSON.stringify({ userId, presetName: name, presetData: status }),
+        });
+        // Only apply locally once the server confirmed the save
+        setPresets((prev) => ({ ...prev, [name]: status }));
+      } catch (err) {
+        handleError(err, 'useAmbianceSounds.savePreset');
+        notifications.show({
+          color: 'red',
+          title: 'Save failed',
+          message: `Could not save preset "${name}" to the server.`,
+        });
+      }
     },
     [userId, getStatus]
   );
@@ -201,17 +191,25 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
       if (!userId) {
         return;
       }
-      setPresets((prev) => {
-        const newPresets = { ...prev };
-        delete newPresets[name];
-        return newPresets;
-      });
-      await fetch('/delete-preset', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, presetName: name }),
-      });
+      try {
+        await apiFetch(EP.deletePreset, {
+          method: 'POST',
+          body: JSON.stringify({ userId, presetName: name }),
+        });
+        // Only apply locally once the server confirmed the deletion
+        setPresets((prev) => {
+          const newPresets = { ...prev };
+          delete newPresets[name];
+          return newPresets;
+        });
+      } catch (err) {
+        handleError(err, 'useAmbianceSounds.deletePreset');
+        notifications.show({
+          color: 'red',
+          title: 'Delete failed',
+          message: `Could not delete preset "${name}" on the server.`,
+        });
+      }
     },
     [userId]
   );

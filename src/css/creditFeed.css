@@ -1,0 +1,80 @@
+/* Credit feed — fixed-place replacement for the old floating credit toasts */
+
+.credit-feed-line {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--mantine-color-dimmed);
+  word-break: break-word;
+}
+
+.credit-feed-name {
+  color: var(--mantine-color-text);
+  font-size: 11px;
+}
+
+.credit-feed-sep {
+  color: var(--mantine-color-dimmed);
+}
+
+.credit-feed-html a {
+  color: var(--mantine-primary-color-6);
+  text-decoration: underline;
+}
+
+.credit-feed-html a:hover {
+  color: var(--mantine-primary-color-8);
+}
+
+/* Desktop panel under the Session panel */
+.credit-feed-desktop[data-empty='true'] {
+  opacity: 0.6;
+}
+
+/* Mobile banner between the top bar and the main page.
+   The height is reserved by the component (SETTINGS.CREDIT_BANNER_HEIGHT_MOBILE),
+   so it stays stable whether or not a credit is displayed. */
+.credit-banner-mobile {
+  flex: none;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 8px;
+  background: var(--mantine-color-dark-8);
+  border-bottom: 1px solid var(--mantine-color-dark-6);
+}
+
+.credit-banner-mobile[data-empty='true'] {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.credit-banner-mobile-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.credit-banner-mobile-line .credit-feed-html {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.credit-banner-mobile-line .credit-feed-html p {
+  display: inline;
+  margin: 0;
+}
+
+.credit-banner-icon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}

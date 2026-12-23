@@ -1,14 +1,11 @@
 import { useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
+import * as Sentry from '@sentry/react';
+import { logWarning } from '../utils/logger';
 
 const CACHE_NAME = 'audio-cache-v1';
-
-// Declare Sentry for error reporting
-declare const Sentry:
-  | {
-      captureException: (error: unknown, options?: { contexts?: Record<string, unknown> }) => void;
-    }
-  | undefined;
+// Cap the number of URLs precached in one call to avoid hammering the network
+const MAX_PRECACHE_URLS = 50;
 
 interface AudioPlayerHook {
   player: RefObject<AudioPlayer>;
@@ -25,22 +22,41 @@ export class AudioPlayer {
   }
 
   async play(url: string, volume = 1, onEnded?: () => void, startTime = 0): Promise<void> {
-    // Check if we're trying to play the same URL that's already playing
-    // But only skip if it's actually playing (not ended)
-    if (
+    // Refactored into small private helpers to keep cognitive complexity (S3776)
+    // under the threshold; behaviour is unchanged.
+    if (this.isAlreadyPlaying(url)) {
+      this.syncVolume(volume);
+      return;
+    }
+
+    this.prepareSource(url, onEnded);
+
+    try {
+      await this.startPlayback(volume, startTime);
+    } catch (error) {
+      this.handlePlayError(error, url, volume, startTime);
+    }
+  }
+
+  /** True when this exact URL is already loaded and actively playing. */
+  private isAlreadyPlaying(url: string): boolean {
+    return (
       this.audio.src === url &&
       !this.audio.paused &&
       !this.audio.ended &&
       this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
-    ) {
-      // Only update volume if different
-      if (Math.abs(this.audio.volume - volume) > 0.01) {
-        this.audio.volume = Math.max(0, Math.min(1, volume));
-      }
-      return;
-    }
+    );
+  }
 
-    // If we're trying to play the same URL but it has ended, we need to restart it
+  private syncVolume(volume: number): void {
+    if (Math.abs(this.audio.volume - volume) > 0.01) {
+      this.audio.volume = Math.max(0, Math.min(1, volume));
+    }
+  }
+
+  /** Reset handlers and switch the source URL when needed. */
+  private prepareSource(url: string, onEnded?: () => void): void {
+    // Same URL but ended: restart from the beginning
     if (this.audio.src === url && this.audio.ended) {
       this.audio.currentTime = 0;
     }
@@ -49,72 +65,70 @@ export class AudioPlayer {
     this.audio.onended = null;
     this.audio.onerror = null;
 
-    // If we're switching to a different URL, make sure to reset the audio element
+    // Switching to a different URL: reset the audio element
     if (this.audio.src !== url) {
       this.audio.src = url;
       this.audio.currentTime = 0;
     }
 
-    this.audio.volume = Math.max(0, Math.min(1, volume));
-
-    // Set up onended handler if provided
     if (onEnded) {
       this.audio.onended = onEnded;
     }
+  }
 
-    try {
-      // If startTime is specified, we need to handle it carefully
-      if (startTime > 0) {
-        // Wait for metadata to be loaded before seeking
-        if (this.audio.readyState < HTMLMediaElement.HAVE_METADATA) {
-          await new Promise((resolve) => {
-            this.audio.addEventListener('loadedmetadata', resolve, { once: true });
-            // Add timeout as fallback
-            setTimeout(resolve, 2000);
-          });
-        }
+  private async startPlayback(volume: number, startTime: number): Promise<void> {
+    this.audio.volume = Math.max(0, Math.min(1, volume));
 
-        this.audio.currentTime = startTime;
-      }
-
-      await this.audio.play();
-      // Check if audio is actually playing
-      if (this.audio.paused) {
-        // console.warn('[AudioPlayer] WARNING: Audio element is still paused after play() call');
-      }
-
-      // Double-check seeking after play starts (some browsers need this)
-      if (startTime > 0 && Math.abs(this.audio.currentTime - startTime) > 0.1) {
-        this.audio.currentTime = startTime;
-      }
-    } catch (error) {
-      // console.error('[AudioPlayer] Error during playback:', error);
-      // Don't throw error for abort errors to prevent cascading failures
-      if (error instanceof Error && error.name === 'AbortError') {
-        // console.log('[AudioPlayer] Playback aborted');
-        // Playback was aborted (likely by a new play request)
-      } else {
-        // For other errors, log to Sentry if available
-        if (typeof Sentry !== 'undefined' && Sentry.captureException) {
-          try {
-            Sentry.captureException(error, {
-              contexts: {
-                audioPlayer: {
-                  url,
-                  volume,
-                  startTime,
-                  currentTime: this.audio.currentTime,
-                  readyState: this.audio.readyState,
-                },
-              },
-            });
-          } catch (_sentryError) {
-            // Failed to capture audio error in Sentry
-          }
-        }
-        throw error;
-      }
+    if (startTime > 0) {
+      await this.seekWhenReady(startTime);
     }
+
+    await this.audio.play();
+
+    if (this.audio.paused) {
+      logWarning('Audio element is still paused after play() call', 'AudioPlayer');
+    }
+
+    // Double-check seeking after play starts (some browsers need this)
+    if (startTime > 0 && Math.abs(this.audio.currentTime - startTime) > 0.1) {
+      this.audio.currentTime = startTime;
+    }
+  }
+
+  /** Wait for metadata before seeking, with a timeout fallback. */
+  private async seekWhenReady(startTime: number): Promise<void> {
+    if (this.audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+      await new Promise((resolve) => {
+        this.audio.addEventListener('loadedmetadata', resolve, { once: true });
+        setTimeout(resolve, 2000);
+      });
+    }
+    this.audio.currentTime = startTime;
+  }
+
+  /** Abort errors are swallowed (a newer play request superseded this one);
+   *  anything else is reported to Sentry and rethrown. */
+  private handlePlayError(error: unknown, url: string, volume: number, startTime: number): void {
+    if (error instanceof Error && error.name === 'AbortError') {
+      logWarning('Playback aborted (likely by a new play request)', 'AudioPlayer');
+      return;
+    }
+    try {
+      Sentry.captureException(error, {
+        contexts: {
+          audioPlayer: {
+            url,
+            volume,
+            startTime,
+            currentTime: this.audio.currentTime,
+            readyState: this.audio.readyState,
+          },
+        },
+      });
+    } catch {
+      // Failed to capture audio error in Sentry — ignore
+    }
+    throw error;
   }
 
   stop(): void {
@@ -176,7 +190,16 @@ export async function precacheAudio(urls: string[]): Promise<void> {
   }
   try {
     const cache = await caches.open(CACHE_NAME);
-    await Promise.allSettled(urls.map((url) => cache.add(url)));
+    // Each URL is cached independently: one failure must not affect the others
+    await Promise.allSettled(
+      urls.slice(0, MAX_PRECACHE_URLS).map(async (url) => {
+        try {
+          await cache.add(url);
+        } catch (error) {
+          logWarning(`Failed to precache ${url}: ${String(error)}`, 'precacheAudio');
+        }
+      })
+    );
   } catch {
     /* ignore caching errors */
   }

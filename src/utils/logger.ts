@@ -3,11 +3,7 @@
  * This provides basic error handling that satisfies both ESLint and SonarQube
  */
 
-declare const Sentry:
-  | {
-      captureException: (error: unknown, options?: { contexts?: Record<string, unknown> }) => void;
-    }
-  | undefined;
+import * as Sentry from '@sentry/react';
 
 /**
  * Log errors in a way that satisfies both ESLint (no console) and SonarQube (handle exceptions)
@@ -30,21 +26,19 @@ export function handleError(
     console.error(`[${context}]`, error, metadata ? { metadata } : '');
   }
 
-  // For production, capture in Sentry if available
-  if (typeof Sentry !== 'undefined' && Sentry.captureException) {
-    try {
-      Sentry.captureException(error, {
-        contexts: {
-          context: {
-            context,
-            ...metadata,
-          },
+  // For production, capture in Sentry
+  try {
+    Sentry.captureException(error, {
+      contexts: {
+        context: {
+          context,
+          ...metadata,
         },
-      });
-    } catch (sentryError) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to capture error in Sentry:', sentryError);
-    }
+      },
+    });
+  } catch (sentryError) {
+    // eslint-disable-next-line no-console
+    console.error('Failed to capture error in Sentry:', sentryError);
   }
 
   // Execute fallback if provided

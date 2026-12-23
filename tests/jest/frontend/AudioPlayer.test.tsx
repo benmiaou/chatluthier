@@ -432,7 +432,7 @@ describe('AudioPlayer Component', () => {
     it('should buffer audio efficiently', () => {
       const buffer = new Array(1000).fill(0);
 
-      expect(buffer.length).toBe(1000);
+      expect(buffer).toHaveLength(1000);
     });
   });
 

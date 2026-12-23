@@ -16,6 +16,9 @@ import { IconLogout, IconLogin, IconUserPlus } from '@tabler/icons-react';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { handleError } from '../../utils/logger';
+import { apiFetch } from '../../services/api';
+import { EP } from '../../services/endpoints';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 // Extracted component for pseudo availability status
 interface PseudoAvailabilityStatusProps {
@@ -87,6 +90,9 @@ export function AuthButtons(): React.ReactElement {
 
   const [registerSecretAnswer, setRegisterSecretAnswer] = useState('');
 
+  // Honeypot field — rendered off-screen, only bots fill it
+  const [registerEmail, setRegisterEmail] = useState('');
+
   const [error, setError] = useState('');
 
   const [passwordResetModalOpen, setPasswordResetModalOpen] = useState(false);
@@ -116,7 +122,7 @@ export function AuthButtons(): React.ReactElement {
   }, [registerPassword, registerConfirmPassword]);
 
   const passwordStrongEnough = useMemo(() => {
-    return registerPassword.length >= 6;
+    return registerPassword.length >= 8;
   }, [registerPassword]);
 
   // Pseudo availability check (debounced to avoid too many requests)
@@ -138,30 +144,16 @@ export function AuthButtons(): React.ReactElement {
 
         const pseudoToCheck = registerPseudo.trim();
 
-        const response = await fetch('/check-pseudo-available', {
-          method: 'POST',
-
-          headers: { 'Content-Type': 'application/json' },
-
-          body: JSON.stringify({ pseudo: pseudoToCheck }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-
+        try {
+          const data = await apiFetch<{ available: boolean }>(EP.checkPseudoAvailable, {
+            method: 'POST',
+            body: JSON.stringify({ pseudo: pseudoToCheck }),
+          });
           setPseudoAvailable(() => data.available);
-        } else {
+        } catch {
           // If the endpoint fails, assume pseudo is available for development
-
-          // Pseudo availability check failed, assuming available
-
           setPseudoAvailable(() => true);
         }
-      } catch (_error) {
-        // Log the error for debugging purposes
-        handleError(_error, 'AuthButtons.pseudoAvailabilityCheck');
-        // If there's an error, assume pseudo is available for development
-        setPseudoAvailable(() => true);
       } finally {
         setPseudoChecking(false);
       }
@@ -197,7 +189,7 @@ export function AuthButtons(): React.ReactElement {
       // Check validation states
 
       if (!passwordStrongEnough) {
-        setError('Password must be at least 6 characters');
+        setError('Password must be at least 8 characters');
 
         return;
       }
@@ -229,7 +221,9 @@ export function AuthButtons(): React.ReactElement {
 
         registerSecretQuestion,
 
-        registerSecretAnswer
+        registerSecretAnswer,
+
+        registerEmail
       );
 
       setRegisterModalOpen(false);
@@ -243,6 +237,8 @@ export function AuthButtons(): React.ReactElement {
       setRegisterSecretQuestion('');
 
       setRegisterSecretAnswer('');
+
+      setRegisterEmail('');
     } catch (_error) {
       handleError(_error, 'AuthButtons.handleRegister');
       setError('Registration failed');
@@ -311,8 +307,8 @@ export function AuthButtons(): React.ReactElement {
 
       // Validate password length
 
-      if (resetNewPassword.length < 6) {
-        setError('Password must be at least 6 characters');
+      if (resetNewPassword.length < 8) {
+        setError('Password must be at least 8 characters');
 
         return;
       }
@@ -400,7 +396,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handleLogin();
+            handleLogin().catch(ignoreRejection);
           }
         }}
         closeOnClickOutside={false}
@@ -415,7 +411,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleLogin();
+                handleLogin().catch(ignoreRejection);
               }
             }}
           />
@@ -428,7 +424,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleLogin();
+                handleLogin().catch(ignoreRejection);
               }
             }}
           />
@@ -480,7 +476,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handleRegister();
+            handleRegister().catch(ignoreRejection);
           }
         }}
         closeOnClickOutside={false}
@@ -499,25 +495,25 @@ export function AuthButtons(): React.ReactElement {
             }
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(ignoreRejection);
               }
             }}
           />
 
           <PasswordInput
             label="Password"
-            placeholder="Choose a password (min 6 characters)"
+            placeholder="Choose a password (min 8 characters)"
             value={registerPassword}
             onChange={(e) => setRegisterPassword(e.target.value)}
             required
             error={
               registerPassword && !passwordStrongEnough
-                ? 'Password must be at least 6 characters'
+                ? 'Password must be at least 8 characters'
                 : ''
             }
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(ignoreRejection);
               }
             }}
           />
@@ -531,7 +527,7 @@ export function AuthButtons(): React.ReactElement {
             error={registerConfirmPassword && !passwordMatch ? 'Passwords do not match' : ''}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(ignoreRejection);
               }
             }}
           />
@@ -544,7 +540,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(ignoreRejection);
               }
             }}
           />
@@ -557,9 +553,21 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(ignoreRejection);
               }
             }}
+          />
+
+          {/* Honeypot: invisible to humans, irresistible to bots — the server
+              silently discards registrations where this field is filled. */}
+          <TextInput
+            label="Email"
+            aria-hidden="true"
+            tabIndex={-1}
+            autoComplete="off"
+            value={registerEmail}
+            onChange={(e) => setRegisterEmail(e.target.value)}
+            style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
           />
 
           {error && (
@@ -587,7 +595,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handleGetSecretQuestion();
+            handleGetSecretQuestion().catch(ignoreRejection);
           }
         }}
         closeOnClickOutside={false}
@@ -602,7 +610,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleGetSecretQuestion();
+                handleGetSecretQuestion().catch(ignoreRejection);
               }
             }}
           />
@@ -632,7 +640,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handlePasswordReset();
+            handlePasswordReset().catch(ignoreRejection);
           }
         }}
         closeOnClickOutside={false}
@@ -651,20 +659,20 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handlePasswordReset();
+                handlePasswordReset().catch(ignoreRejection);
               }
             }}
           />
 
           <PasswordInput
             label="New Password"
-            placeholder="Choose a new password"
+            placeholder="Choose a new password (min 8 characters)"
             value={resetNewPassword}
             onChange={(e) => setResetNewPassword(e.target.value)}
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handlePasswordReset();
+                handlePasswordReset().catch(ignoreRejection);
               }
             }}
           />
@@ -677,7 +685,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handlePasswordReset();
+                handlePasswordReset().catch(ignoreRejection);
               }
             }}
           />

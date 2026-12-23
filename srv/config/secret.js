@@ -20,7 +20,7 @@ function loadSecrets() {
       refreshTokenSecret: secrets.REFRESH_TOKEN_SECRET,
     };
   } catch (error) {
-    console.error('Error loading secrets:', error);
+    require('../utils/logger').error('Error loading secrets', { error: error.message });
     throw new Error(
       'Failed to load secrets - set ACCESS_TOKEN_SECRET and REFRESH_TOKEN_SECRET in environment or create srv/Tokens file'
     );

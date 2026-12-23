@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Mantine color-scheme bootstrap: external file because CSP script-src 'self' blocks
+         inline scripts, and React cannot render <script> components on the client. -->
+    <script src="/color-scheme.js"></script>
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'self' ws://localhost:3001 wss://localhost:3001 wss:; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mirrors.creativecommons.org; font-src 'self'; manifest-src 'self';"

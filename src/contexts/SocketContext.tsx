@@ -13,7 +13,7 @@ import React from 'react';
 // Custom type for EventListener to fix ESLint
 type CustomEventListener = (event: Event) => void;
 
-export type WsMessageType =
+type WsMessageType =
   | 'backgroundMusicChange'
   | 'backgroundMusicStop'
   | 'playSoundboardSound'
@@ -65,34 +65,54 @@ interface SocketContextValue {
 
 const SocketContext = createContext<SocketContextValue | null>(null);
 
-const isLocalhost =
-  globalThis.location.hostname === 'localhost' || globalThis.location.hostname === '127.0.0.1';
-const protocol = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
-
-// VITE_WS_PORT / VITE_WS_PATH / VITE_WS_HOST can be set in .env to override defaults.
-// For any non-local deployment, set these in your environment's .env file.
-const wsPortEnv = import.meta.env.VITE_WS_PORT ? Number(import.meta.env.VITE_WS_PORT) : null;
-const wsPathEnv: string = import.meta.env.VITE_WS_PATH ?? '';
-const wsHostEnv: string = import.meta.env.VITE_WS_HOST || globalThis.location.hostname;
-
-// Determine WebSocket connection parameters
-let wsPort: number;
-let wsPath: string;
-let wsHost: string;
-
-if (isLocalhost) {
-  wsPort = wsPortEnv ?? 3001;
-  wsPath = wsPathEnv;
-  wsHost = wsHostEnv;
-} else {
-  const httpPort = Number(globalThis.location.port) || (protocol === 'wss:' ? 443 : 80);
-  wsPort = wsPortEnv ?? httpPort + 1;
-  wsPath = wsPathEnv;
-  wsHost = wsHostEnv;
+interface WsLocation {
+  hostname: string;
+  port: string;
+  protocol: string;
 }
 
-// Construct WebSocket URL
-const WS_URL = `${protocol}//${wsHost}:${wsPort}${wsPath}`;
+interface WsEnv {
+  VITE_WS_PORT?: string;
+  VITE_WS_PATH?: string;
+  VITE_WS_HOST?: string;
+}
+
+/**
+ * Compute the WebSocket endpoint from the page location and env overrides.
+ * Extracted as a pure function so every branch is unit-testable.
+ * VITE_WS_PORT / VITE_WS_PATH / VITE_WS_HOST can be set in .env to override defaults.
+ * For any non-local deployment, set these in your environment's .env file.
+ */
+export function computeWsUrl(
+  loc: WsLocation,
+  env: WsEnv
+): { url: string; port: number; host: string; path: string } {
+  const isLocalhost = loc.hostname === 'localhost' || loc.hostname === '127.0.0.1';
+  const protocol = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsPortEnv = env.VITE_WS_PORT ? Number(env.VITE_WS_PORT) : null;
+  const wsPath = env.VITE_WS_PATH ?? '';
+  const wsHost = env.VITE_WS_HOST || loc.hostname;
+
+  let wsPort: number;
+  if (isLocalhost) {
+    wsPort = wsPortEnv ?? 3001;
+  } else {
+    const httpPort = Number(loc.port) || (protocol === 'wss:' ? 443 : 80);
+    wsPort = wsPortEnv ?? httpPort + 1;
+  }
+
+  return {
+    url: `${protocol}//${wsHost}:${wsPort}${wsPath}`,
+    port: wsPort,
+    host: wsHost,
+    path: wsPath,
+  };
+}
+
+const wsConfig = computeWsUrl(globalThis.location, import.meta.env as unknown as WsEnv);
+const WS_URL = wsConfig.url;
+const wsPort = wsConfig.port;
+const wsHost = wsConfig.host;
 
 // WebSocket URL: ${WS_URL}
 
@@ -109,6 +129,10 @@ export function SocketProvider({
   const shouldReconnectRef = useRef(true);
   // ID to subscribe to on next open (set by subscribe() when WS isn't ready yet)
   const pendingIdRef = useRef<string | null>(null);
+  // Holds the latest connect() so handleConnectionClose can schedule a reconnect
+  // without referencing connect before its declaration
+  // istanbul ignore next -- placeholder replaced by the mount effect before any deferred reconnect can fire
+  const connectRef = useRef<() => void>(() => {});
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
@@ -117,6 +141,11 @@ export function SocketProvider({
     Array<{ pseudo: string | null; isAnonymous: boolean; id: string }>
   >([]);
   const [participantId, setParticipantId] = useState<string | null>(null);
+  // Refs mirror sessionId/participantId so callbacks (connect chain) can read the
+  // latest values without changing identity — otherwise the mount effect would
+  // re-run on every session change and close the socket.
+  const sessionIdRef = useRef<string | null>(null);
+  const participantIdRef = useRef<string | null>(null);
 
   const clearHeartbeat = () => {
     if (heartbeatRef.current) {
@@ -143,7 +172,7 @@ export function SocketProvider({
         ws.send(
           JSON.stringify({
             type: 'requestStatus',
-            id: sessionId,
+            id: sessionIdRef.current,
             content: {
               type: 'backgroundMusic',
               targetParticipantId: firstParticipantId,
@@ -155,7 +184,7 @@ export function SocketProvider({
         ws.send(
           JSON.stringify({
             type: 'requestStatus',
-            id: sessionId,
+            id: sessionIdRef.current,
             content: {
               type: 'ambiance',
               targetParticipantId: firstParticipantId,
@@ -164,15 +193,17 @@ export function SocketProvider({
         );
       }
     },
-    [sessionId]
+    []
   );
 
   const handleSubscribedMessage = useCallback(
     (data: WsMessage) => {
+      sessionIdRef.current = data.id ?? null;
       setSessionId(data.id ?? null);
       setStatusMessage(`Joined session: ${data.id ?? ''}`);
 
       if (data.participantId) {
+        participantIdRef.current = data.participantId;
         setParticipantId(data.participantId);
         localStorage.setItem('wsParticipantId', data.participantId);
       }
@@ -182,6 +213,7 @@ export function SocketProvider({
         // Request status from first participant if available (excluding ourselves)
         if (data.participants.length > 0 && data.id) {
           const currentWs = wsRef.current;
+          /* istanbul ignore else -- wsRef is assigned on connect and never reset to null */
           if (currentWs) {
             // Filter out our own participant ID to avoid requesting status from ourselves
             const otherParticipants = data.participants.filter((p) => p.id !== data.participantId);
@@ -280,21 +312,20 @@ export function SocketProvider({
   const handleConnectionClose = useCallback(() => {
     setConnected(false);
     setStatusMessage(
-      sessionId
+      sessionIdRef.current
         ? `Session active. Reconnecting to server (${wsHost}:${wsPort})...`
         : `Disconnected. Reconnecting to ${wsHost}:${wsPort}...`
     );
     clearHeartbeat();
 
     if (shouldReconnectRef.current) {
-      // eslint-disable-next-line react-hooks/immutability
-      reconnectRef.current = setTimeout(connect, RECONNECT_MS);
+      reconnectRef.current = setTimeout(() => connectRef.current(), RECONNECT_MS);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
+  }, []);
 
   const handleConnectionError = useCallback(() => {
     setStatusMessage(`Connection error to ${wsHost}:${wsPort}. Retrying...`);
+    /* istanbul ignore else -- wsRef is assigned on connect and never reset to null */
     if (wsRef.current) {
       wsRef.current.close();
     }
@@ -336,7 +367,6 @@ export function SocketProvider({
     localStorage.removeItem('pendingParticipantId');
   }, []);
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const connect = useCallback((): void => {
     const ws = new WebSocket(WS_URL);
     wsRef.current = ws;
@@ -376,6 +406,11 @@ export function SocketProvider({
     setupHeartbeat,
   ]);
 
+  // Keep the reconnect target up to date with the latest connect callback
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
+
   useEffect(() => {
     // Add a small delay to ensure page is fully loaded before connecting
     const connectionTimeout = setTimeout(() => {
@@ -386,7 +421,9 @@ export function SocketProvider({
     // Listen for pseudo updates from AuthContext
     const handlePseudoUpdated = (event: CustomEvent) => {
       const pseudo = event.detail?.pseudo;
-      if (pseudo !== undefined && sessionId && participantId) {
+      const sid = sessionIdRef.current;
+      const pid = participantIdRef.current;
+      if (pseudo !== undefined && sid && pid) {
         // Update local storage
         if (pseudo) {
           localStorage.setItem('userPseudo', pseudo);
@@ -399,8 +436,8 @@ export function SocketProvider({
           wsRef.current.send(
             JSON.stringify({
               type: 'updatePseudo',
-              id: sessionId,
-              participantId: participantId,
+              id: sid,
+              participantId: pid,
               pseudo: pseudo,
             })
           );
@@ -409,7 +446,7 @@ export function SocketProvider({
         // Update local participants state
         setParticipants((prev) =>
           prev.map((p) =>
-            p.id === participantId
+            p.id === pid
               ? {
                   ...p,
                   pseudo: pseudo ?? null,
@@ -433,7 +470,7 @@ export function SocketProvider({
       wsRef.current?.close();
       window.removeEventListener('pseudoUpdated', handlePseudoUpdated as CustomEventListener);
     };
-  }, [connect, sessionId, participantId]);
+  }, [connect]);
 
   const subscribe = useCallback((id: string) => {
     localStorage.setItem('lastJoinId', id);
@@ -465,6 +502,8 @@ export function SocketProvider({
     localStorage.removeItem('lastJoinId');
     localStorage.removeItem('wsParticipantId');
     pendingIdRef.current = null;
+    sessionIdRef.current = null;
+    participantIdRef.current = null;
     setSessionId(null);
     setParticipantId(null);
     setParticipants([]);

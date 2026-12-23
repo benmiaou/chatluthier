@@ -9,22 +9,7 @@ const participantToWs = new Map(); // Map of participantId -> WebSocket connecti
 const sessionLeaders = new Map(); // Map of sessionId -> leaderParticipantId
 const sessionPlaylists = new Map(); // Map of sessionId -> playlist array
 const sessionCurrentTrackIndex = new Map(); // Map of sessionId -> current track index
-const MAX_MESSAGES_PER_SECOND = 10;
-const messageTimestamps = new Map();
-
-function isRateLimited(clientId) {
-  const now = Date.now();
-  const timestamps = messageTimestamps.get(clientId) || [];
-  const recentTimestamps = timestamps.filter((timestamp) => now - timestamp < 1000);
-
-  if (recentTimestamps.length >= MAX_MESSAGES_PER_SECOND) {
-    return true;
-  }
-
-  recentTimestamps.push(now);
-  messageTimestamps.set(clientId, recentTimestamps);
-  return false;
-}
+const { isRateLimited, forgetRateLimit, clearRateLimits } = require('./rateLimiter');
 
 function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
   // Determine the WebSocket port
@@ -33,9 +18,9 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
   // Always create a standalone WebSocket server on the specified port
   try {
     wsServer = new WebSocket.Server({ port: websocketPort });
-    console.log(`WebSocket server initialized on port ${websocketPort}`);
+    logger.debug(`WebSocket server initialized on port ${websocketPort}`);
   } catch (error) {
-    console.error(`Failed to start WebSocket server on port ${websocketPort}:`, error.message);
+    logger.error(`Failed to start WebSocket server on port ${websocketPort}:`, error.message);
     throw error;
   }
 
@@ -72,7 +57,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     );
 
     if (isReconnecting) {
-      console.log(
+      logger.debug(
         `Client reconnected to ID: ${connectedId} with pseudo: ${data.pseudo || 'Anonymous'}`
       );
     } else {
@@ -85,7 +70,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
           subscriberWs.send(newParticipantMsg);
         }
       });
-      console.log(
+      logger.debug(
         `New client joined ID: ${connectedId} with pseudo: ${data.pseudo || 'Anonymous'}`
       );
     }
@@ -154,6 +139,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
       // Update current track index
       if (trackKey) {
         const currentIndex = playlist.indexOf(trackKey);
+        /* istanbul ignore else -- dead branch: trackKey truthy means it was just pushed or already present, so indexOf(trackKey) >= 0 always */
         if (currentIndex !== -1) {
           sessionCurrentTrackIndex.set(connectedId, currentIndex);
         }
@@ -286,7 +272,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
         sessionCurrentTrackIndex.set(connectedId, 0);
       }
 
-      console.log(`Playlist set for session ${connectedId}:`, data.content.playlist);
+      logger.debug(`Playlist set for session ${connectedId}:`, data.content.playlist);
 
       ws.send(
         JSON.stringify({
@@ -330,10 +316,10 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
   }
 
   function handleTrackEnded(data, ws, connectedId) {
-    console.log(`[Server] TrackEnded received for session: ${connectedId}`);
+    logger.debug(`[Server] TrackEnded received for session: ${connectedId}`);
 
     if (!connectedId) {
-      console.warn(`[Server] TrackEnded: No connectedId`);
+      logger.warn(`[Server] TrackEnded: No connectedId`);
       ws.send(JSON.stringify({ type: 'error', message: 'Client not connected to any ID.' }));
       return;
     }
@@ -343,18 +329,18 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
       ([_, wsEntry]) => wsEntry === ws
     )?.[0];
 
-    console.log(`[Server] TrackEnded: Participant ${participantId} in session ${connectedId}`);
+    logger.debug(`[Server] TrackEnded: Participant ${participantId} in session ${connectedId}`);
 
     // Check if this participant is the leader
     const currentLeader = sessionLeaders.get(connectedId);
 
-    console.log(
+    logger.debug(
       `[Server] TrackEnded: Current leader for session ${connectedId} is ${currentLeader}, participant is ${participantId}`
     );
 
     if (participantId !== currentLeader) {
       // Not the leader, just ignore or send error
-      console.warn(
+      logger.warn(
         `[Server] TrackEnded: Participant ${participantId} is not leader ${currentLeader}`
       );
       ws.send(
@@ -370,12 +356,12 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     const playlist = sessionPlaylists.get(connectedId) || [];
     let currentIndex = sessionCurrentTrackIndex.get(connectedId) || 0;
 
-    console.log(`[Server] TrackEnded: Current playlist for session ${connectedId}:`, playlist);
-    console.log(`[Server] TrackEnded: Current index BEFORE increment: ${currentIndex}`);
+    logger.debug(`[Server] TrackEnded: Current playlist for session ${connectedId}:`, playlist);
+    logger.debug(`[Server] TrackEnded: Current index BEFORE increment: ${currentIndex}`);
 
     if (playlist.length === 0) {
       // No playlist, nothing to do
-      console.warn(`[Server] TrackEnded: No playlist for session ${connectedId}`);
+      logger.warn(`[Server] TrackEnded: No playlist for session ${connectedId}`);
       return;
     }
 
@@ -386,10 +372,10 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
 
     const nextTrackKey = playlist[currentIndex];
 
-    console.log(
+    logger.debug(
       `[Track Ended] Session ${connectedId}: Advancing from track ${previousIndex} to ${currentIndex}, next track: ${nextTrackKey}`
     );
-    console.log(
+    logger.debug(
       `[Track Ended] Session ${connectedId}: Playlist length: ${playlist.length}, current index after update: ${currentIndex}`
     );
 
@@ -397,6 +383,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     // Note: We only have the track key here, not the full track data.
     // The clients will need to look up the track details locally.
     const subs = subscribers.get(connectedId);
+    /* istanbul ignore else -- dead branch: sessionPlaylists and subscribers are created/deleted together, so a non-empty playlist implies subs exists */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -413,7 +400,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
         }
       });
     } else {
-      console.warn(
+      logger.warn(
         `[Track Ended] Session ${connectedId}: No subscribers to notify about next track`
       );
     }
@@ -464,6 +451,56 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     }
   }
 
+  // If the leaving participant was the session leader, elect the oldest remaining
+  // participant as the new leader and notify everyone (leader failover).
+  function electNewLeaderIfNeeded(connectedId, leavingParticipantId) {
+    if (sessionLeaders.get(connectedId) !== leavingParticipantId) return;
+
+    const participants = sessionParticipants.get(connectedId);
+    /* istanbul ignore next -- dead branch: both call sites (close handler guards with if(participants), handleUnsubscribe with participants?.has(...)) guarantee sessionParticipants has the session, so participants is never undefined here */
+    const remaining = participants ? Array.from(participants.keys()) : [];
+
+    if (remaining.length === 0) {
+      sessionLeaders.delete(connectedId);
+      return;
+    }
+
+    // Map preserves insertion order → remaining[0] is the oldest participant
+    const newLeader = remaining[0];
+    sessionLeaders.set(connectedId, newLeader);
+
+    const subs = subscribers.get(connectedId);
+    const leaderChangeMsg = JSON.stringify({
+      type: 'leaderChange',
+      id: connectedId,
+      content: { leaderId: newLeader },
+    });
+    /* istanbul ignore else -- dead branch: subscribers and sessionParticipants are set/deleted together, and both callers already checked the participants map, so subs always exists here */
+    if (subs) {
+      subs.forEach((subscriberWs) => {
+        if (subscriberWs.readyState === WebSocket.OPEN) {
+          subscriberWs.send(leaderChangeMsg);
+        }
+      });
+    }
+
+    // Confirm leader status to the new leader directly
+    const newLeaderWs = participantToWs.get(newLeader);
+    if (newLeaderWs && newLeaderWs.readyState === WebSocket.OPEN) {
+      newLeaderWs.send(
+        JSON.stringify({
+          type: 'leaderStatus',
+          id: connectedId,
+          content: { isLeader: true, leaderId: newLeader },
+        })
+      );
+    }
+
+    logger.info(
+      `Leader failover in session ${connectedId}: ${leavingParticipantId} -> ${newLeader}`
+    );
+  }
+
   function handleUnsubscribe(connectedId, participantId) {
     if (!connectedId || !participantId) return;
 
@@ -480,6 +517,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     });
 
     const subs = subscribers.get(connectedId);
+    /* istanbul ignore else -- dead branch: participants?.has(participantId) passed above, and subscribers/sessionParticipants are set/deleted together, so subs always exists here */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -488,7 +526,9 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
       });
     }
 
-    console.log(`Participant ${participantId} properly left session ${connectedId}`);
+    electNewLeaderIfNeeded(connectedId, participantId);
+
+    logger.debug(`Participant ${participantId} properly left session ${connectedId}`);
   }
 
   function handleUpdatePseudo(data, ws, connectedId) {
@@ -506,6 +546,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
 
     // Notify all participants about the pseudo update
     const subs = subscribers.get(connectedId);
+    /* istanbul ignore else -- dead branch: participants?.has(data.participantId) passed above, and subscribers/sessionParticipants are set/deleted together, so subs always exists here */
     if (subs) {
       subs.forEach((subscriberWs) => {
         if (subscriberWs.readyState === WebSocket.OPEN) {
@@ -520,7 +561,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
       });
     }
 
-    console.log(
+    logger.debug(
       `Participant ${data.participantId} updated pseudo to: ${data.pseudo || 'Anonymous'}`
     );
   }
@@ -532,11 +573,13 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
     ws.on('message', function incoming(message) {
       try {
         const data = JSON.parse(message);
-        const clientId = connectedId;
+        // Before subscribe we have no session id — rate limit on the socket itself
+        // (a shared "null" key would let all pre-subscribe clients share one bucket)
+        const rateKey = connectedId ? `${connectedId}:${participantId}` : ws;
 
-        if (isRateLimited(clientId)) {
+        if (isRateLimited(rateKey)) {
           ws.send(JSON.stringify({ type: 'error', message: 'Rate limit exceeded.' }));
-          console.warn('Rate limit exceeded for client:', clientId);
+          logger.warn('Rate limit exceeded for client:', rateKey);
           return;
         }
 
@@ -594,15 +637,15 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
             handleUpdatePseudo(data, ws, connectedId);
             break;
           default:
-            console.warn('Unknown message type:', data.type);
+            logger.warn('Unknown message type:', data.type);
         }
       } catch (error) {
-        console.error('Error processing message:', error);
+        logger.error('Error processing message:', error);
       }
     });
 
     ws.on('close', function () {
-      console.log('Connection closed');
+      logger.debug('Connection closed');
       if (connectedId && participantId) {
         const subs = subscribers.get(connectedId);
         if (subs) {
@@ -613,6 +656,7 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
 
           // Remove the specific participant
           const participants = sessionParticipants.get(connectedId);
+          /* istanbul ignore else -- dead branch: we are inside if(subs), and subscribers/sessionParticipants are set/deleted together, so participants always exists here */
           if (participants) {
             participants.delete(participantId);
 
@@ -628,8 +672,12 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
               }
             });
 
-            console.log(`Participant ${participantId} left session ${connectedId}`);
+            logger.debug(`Participant ${participantId} left session ${connectedId}`);
           }
+
+          // If the disconnecting client was the leader, hand leadership to the
+          // oldest remaining participant so background music keeps flowing
+          electNewLeaderIfNeeded(connectedId, participantId);
 
           if (subs.size === 0) {
             subscribers.delete(connectedId);
@@ -637,9 +685,14 @@ function initializeWebSocketServer(httpServer, httpPort, wsPort = null) {
             sessionLeaders.delete(connectedId);
             sessionPlaylists.delete(connectedId);
             sessionCurrentTrackIndex.delete(connectedId);
-            console.log(`No more subscribers for ID: ${connectedId}, ID removed.`);
+            logger.debug(`No more subscribers for ID: ${connectedId}, ID removed.`);
           }
         }
+      }
+      // Clean up the rate-limit bucket for pre-subscribe (socket-keyed) clients
+      forgetRateLimit(ws);
+      if (connectedId && participantId) {
+        forgetRateLimit(`${connectedId}:${participantId}`);
       }
     });
   });
@@ -654,7 +707,7 @@ function _resetStateForTests() {
   sessionLeaders.clear();
   sessionPlaylists.clear();
   sessionCurrentTrackIndex.clear();
-  messageTimestamps.clear();
+  clearRateLimits();
 }
 
 module.exports = { initializeWebSocketServer, wsServer: () => wsServer, _resetStateForTests };

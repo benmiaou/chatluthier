@@ -1,8 +1,8 @@
-import React, { useRef } from 'react';
-import { useDrag, useDrop } from 'react-dnd';
+import React from 'react';
 import { SoundBar } from './SoundBar';
 import { IconGripVertical } from '@tabler/icons-react';
 import type { AmbianceBar } from '../../hooks/useAmbianceSounds';
+import { useDraggableItem } from '../../hooks/useDraggableItem';
 
 interface DraggableSoundBarProps {
   bar: AmbianceBar;
@@ -21,47 +21,12 @@ export function DraggableSoundBar({
   onDragEnd,
   showDragHandle,
 }: Readonly<DraggableSoundBarProps>): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null);
-
-  const [{ isDragging }, drag] = useDrag({
-    type: 'SOUND_BAR',
-    item: { index },
-    end: (item, monitor) => {
-      if (monitor.didDrop()) {
-        const dropResult = monitor.getDropResult();
-        if (
-          dropResult &&
-          typeof dropResult === 'object' &&
-          dropResult !== null &&
-          'droppedOn' in dropResult &&
-          typeof dropResult.droppedOn === 'number'
-        ) {
-          onDragEnd(item.index, dropResult.droppedOn);
-        }
-      }
-    },
-    collect: (monitor) => ({
-      isDragging: Boolean(monitor.isDragging()),
-    }),
-  });
-
-  const [, drop] = useDrop({
-    accept: 'SOUND_BAR',
-    hover: (draggedItem: { index: number }) => {
-      if (draggedItem.index !== index) {
-        moveItem(draggedItem.index, index);
-        draggedItem.index = index;
-      }
-    },
-    drop: () => ({
-      droppedOn: index,
-    }),
-  });
-
-  const combinedRef = (node: HTMLDivElement | null) => {
-    drop(node);
-    ref.current = node;
-  };
+  const { isDragging, dragHandleRef, combinedRef } = useDraggableItem(
+    'SOUND_BAR',
+    index,
+    moveItem,
+    onDragEnd
+  );
 
   return (
     <div
@@ -80,9 +45,7 @@ export function DraggableSoundBar({
     >
       {showDragHandle && (
         <div
-          ref={(node) => {
-            drag(node);
-          }}
+          ref={dragHandleRef}
           style={{
             position: 'absolute',
             top: 0,

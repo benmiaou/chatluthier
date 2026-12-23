@@ -1,4 +1,5 @@
 import type { Sound, SoundCategory } from '../../types/sound';
+import { EP, type Endpoint } from '../../services/endpoints';
 
 // Backend sound data type (raw API response shape)
 export interface BackendSound {
@@ -27,14 +28,45 @@ export const SOUNDS_TYPE: Record<SoundCategory, string> = {
   soundboard: 'soundboard',
 };
 
-// REST endpoint path for each category
-export const ENDPOINT: Record<SoundCategory, string> = {
-  background: '/backgroundMusic',
-  ambiance: '/ambianceSounds',
-  soundboard: '/soundboard',
+// REST endpoint path for each category (from the central EP registry)
+export const ENDPOINT: Record<SoundCategory, Endpoint> = {
+  background: EP.backgroundMusic,
+  ambiance: EP.ambianceSounds,
+  soundboard: EP.soundboard,
 };
 
 export const BACKGROUND_INTENSITY_OPTIONS = ['calm', 'dynamic', 'intense'];
+
+// All categories in display order, with their UI labels
+export const SOUND_CATEGORIES: SoundCategory[] = ['background', 'ambiance', 'soundboard'];
+
+export const CATEGORY_LABELS: Record<SoundCategory, string> = {
+  background: 'Background music',
+  ambiance: 'Ambiance',
+  soundboard: 'Soundboard',
+};
+
+/**
+ * Parse raw backend contexts into [intensity, context] tuples for background music.
+ * Accepts both array tuples (["calm", "rain"]) and legacy string form ("(calm, rain)").
+ */
+export function parseRawContexts(contexts: unknown[]): [string, string][] {
+  return contexts.flatMap((c) => {
+    if (Array.isArray(c) && c.length >= 2) {
+      return [[String(c[0]), String(c[1])] as [string, string]];
+    }
+    if (typeof c === 'string') {
+      // No `\s*` between the groups: two adjacent variable-length quantifiers
+      // caused super-linear backtracking (S8786). Whitespace is removed by the
+      // trim() calls below, so behaviour is unchanged.
+      const m = /^\(([^,]+),([^)]+)\)$/.exec(c);
+      if (m) {
+        return [[m[1].trim(), m[2].trim()] as [string, string]];
+      }
+    }
+    return [];
+  });
+}
 
 /** Map a raw backend payload to a SoundEdit ready for the UI */
 export function mapBackendSound(sound: BackendSound, category: SoundCategory): SoundEdit {

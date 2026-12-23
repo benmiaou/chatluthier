@@ -4,12 +4,9 @@
 @import './modal.css';
 @import './progressBar.css';
 @import './sessionManagement.css';
-@import './sounConteiner.css';
 @import './preset.css';
 @import './credits.css';
 @import './buttons.css';
-@import './dropDownMenu.css';
-@import './editSounds.css';
 @import './ambianceControls.css';
 
 /* Error Fallback Styles */
@@ -134,23 +131,6 @@
   animation-delay: 0.3s;
 }
 
-.background-music-panel {
-  backdrop-filter: blur(4px);
-  background: color-mix(in srgb, var(--main-background-color) 92%, black 8%);
-}
-
-.background-music-title {
-  letter-spacing: 0.08em;
-}
-
-.background-music-status-row {
-  align-items: center;
-}
-
-.background-music-track-wrap {
-  min-height: 72px;
-}
-
 .background-music-track-title {
   display: block;
   width: 100%;
@@ -179,18 +159,4 @@
   padding: 4px 8px !important;
   font-size: 11px !important;
   min-height: 24px !important;
-}
-
-.background-music-controls-cluster {
-  width: 100%;
-}
-
-@media (max-width: 768px) {
-  .background-music-panel {
-    padding: 10px;
-  }
-
-  .background-music-controls-cluster {
-    justify-content: flex-start;
-  }
 }

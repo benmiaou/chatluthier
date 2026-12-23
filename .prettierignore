@@ -1,0 +1,5 @@
+node_modules/
+dist/
+coverage/
+# Tool-generated runtime state (has its own .gitignore, never tracked)
+.github/modernize/.runtime/

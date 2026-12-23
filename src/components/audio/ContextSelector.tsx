@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { MultiSelect } from '@mantine/core';
+import { apiFetch } from '../../services/api';
+import { EP, withQuery } from '../../services/endpoints';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 interface ContextSelectorProps {
   readonly value: string[];
@@ -26,19 +29,13 @@ export function ContextSelector({
 
   useEffect(() => {
     const fetchContexts = async () => {
+      setLoading(true);
       try {
-        setLoading(true);
-        const url = safeCategory ? `/contexts?category=${safeCategory}` : '/contexts';
-        const response = await fetch(url);
-        if (response.ok) {
-          const data = await response.json();
-          setServerContexts(data.serverContexts || []);
-          setUserContexts(data.userContexts || []);
-        } else {
-          setServerContexts([]);
-          setUserContexts([]);
-        }
-      } catch (_) {
+        const url = safeCategory ? withQuery(EP.contexts, { category: safeCategory }) : EP.contexts;
+        const data = await apiFetch<{ serverContexts?: string[]; userContexts?: string[] }>(url);
+        setServerContexts(data.serverContexts || []);
+        setUserContexts(data.userContexts || []);
+      } catch {
         setServerContexts([]);
         setUserContexts([]);
       } finally {
@@ -46,7 +43,7 @@ export function ContextSelector({
       }
     };
 
-    fetchContexts();
+    fetchContexts().catch(ignoreRejection);
   }, [safeCategory]);
 
   // All known contexts (from server + user + already selected), deduplicated

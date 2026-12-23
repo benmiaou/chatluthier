@@ -1,14 +1,17 @@
 import { Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { IconDeviceFloppy, IconRefresh } from '@tabler/icons-react';
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAmbianceSounds } from '../../hooks/useAmbianceSounds';
+import { useSoundOrder } from '../../hooks/useSoundOrder';
 import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
-import { showCreditToast } from '../../utils/showCreditToast';
+import { dispatchSocketMessage } from '../../utils/socketDispatch';
+import { reportCredit } from '../../utils/creditFeed';
 import { CustomCombobox } from './CustomCombobox';
 import { DraggableSoundBar } from './DraggableSoundBar';
-import { handleError } from '../../utils/logger';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 interface AmbianceSoundsProps {
   userId?: string | null;
@@ -33,138 +36,37 @@ export function AmbianceSounds({
     loadPresets,
   } = useAmbianceSounds(userId);
   const [presetName, setPresetName] = useState('');
+  // The HTML5 dnd backend is mouse-only: on touch devices the drag handle is
+  // hidden so it neither blocks the volume gesture nor pretends to work.
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  const dragEnabled = Boolean(userId) && !isMobile;
 
   const contexts = [
     'All',
     ...Array.from(new Set(allBars.flatMap((b) => b.sound.contexts ?? []))),
   ].filter(Boolean);
 
-  // Initialize soundOrder with the current order of bars
-  const [soundOrder, setSoundOrder] = useState<string[]>(() => {
-    return bars.map((bar) => bar.sound.filename ?? '');
+  // Shared drag-and-drop ordering (loads/saves via /get-sound-order + /save-sound-order)
+  const {
+    orderedItems: orderedBars,
+    moveItem,
+    handleDragEnd,
+  } = useSoundOrder({
+    soundType: 'ambianceSounds',
+    userId,
+    items: bars,
+    getFilename: (bar) => bar.sound.filename ?? '',
+    context: 'AmbianceSounds',
   });
 
-  // Add moveItem function for react-dnd
-  const moveItem = (fromIndex: number, toIndex: number) => {
-    setSoundOrder((prevOrder) => {
-      const newOrder = [...prevOrder];
-      const [movedItem] = newOrder.splice(fromIndex, 1);
-      newOrder.splice(toIndex, 0, movedItem);
-      return newOrder;
-    });
-  };
-
-  // Apply sound order to bars when soundOrder or bars change
-  const orderedBars = useMemo(() => {
-    if (soundOrder.length === 0 || bars.length === 0) {
-      return bars;
-    }
-
-    // Create a map for quick lookup
-    const orderMap = new Map(soundOrder.map((filename, index) => [filename, index]));
-
-    // Sort bars based on the soundOrder
-    return [...bars].sort((a, b) => {
-      const aIndex = orderMap.get(a.sound.filename ?? '') ?? Infinity;
-      const bIndex = orderMap.get(b.sound.filename ?? '') ?? Infinity;
-      return aIndex - bIndex;
-    });
-  }, [bars, soundOrder]);
-
-  // Load presets and sound order when user logs in
-  const loadSoundOrder = useCallback(async () => {
-    try {
-      const response = await fetch(`/get-sound-order?userId=${userId}&soundType=ambianceSounds`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error(`Server responded with status ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType?.includes('application/json')) {
-        throw new Error('Response is not JSON');
-      }
-
-      const data = await response.json();
-      const loadedOrder = data.order || [];
-
-      // Filter the loaded order to only include filenames that exist in current bars
-      const validOrder = loadedOrder.filter((filename: string) =>
-        bars.some((bar) => bar.sound.filename === filename)
-      );
-
-      // If we have a valid loaded order, use it. Otherwise use the current bars order.
-      setSoundOrder(
-        validOrder.length > 0 ? validOrder : bars.map((bar) => bar.sound.filename ?? '')
-      );
-    } catch (_error) {
-      handleError(_error, 'AmbianceSounds.loadSoundOrder');
-      // Fallback to current bars order if loading fails
-      setSoundOrder(bars.map((bar) => bar.sound.filename ?? ''));
-    }
-  }, [userId, bars]);
-
+  // Load presets when user logs in (sound order is loaded inside useSoundOrder)
   useEffect(() => {
     if (userId) {
       queueMicrotask(() => {
-        loadPresets();
-        loadSoundOrder();
+        loadPresets().catch(ignoreRejection);
       });
     }
-  }, [userId, loadPresets, loadSoundOrder]);
-
-  const saveSoundOrder = async (newOrder: string[]) => {
-    if (!userId) {
-      setSoundOrder(newOrder);
-      return;
-    }
-
-    try {
-      const response = await fetch('/save-sound-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          userId,
-          soundType: 'ambianceSounds',
-          order: newOrder,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Server responded with status ${response.status}: ${errorText}`);
-      }
-    } catch (_error) {
-      handleError(_error, 'AmbianceSounds.saveSoundOrder');
-    } finally {
-      // Always update local state regardless of server save success
-      setSoundOrder(newOrder);
-    }
-  };
-
-  const handleDragEnd = (fromIndex: number, toIndex: number) => {
-    if (!userId || userId === 'null' || userId === 'undefined') {
-      return;
-    }
-
-    // Ensure the soundOrder state is updated with the final position
-    // This handles cases where the hover updates might not have been applied
-    setSoundOrder((prevOrder) => {
-      const newOrder = [...prevOrder];
-      const [movedItem] = newOrder.splice(fromIndex, 1);
-      newOrder.splice(toIndex, 0, movedItem);
-
-      // Save the final order to the server immediately after state update
-      saveSoundOrder(newOrder);
-
-      return newOrder;
-    });
-
-    // The visual order will update automatically via the orderedBars memo
-  };
+  }, [userId, loadPresets]);
 
   const handleChange = (filename: string, volume: number) => {
     setBarVolume(filename, volume);
@@ -192,7 +94,7 @@ export function AmbianceSounds({
     if (!presetName.trim()) {
       return;
     }
-    savePreset(presetName.trim());
+    savePreset(presetName.trim()).catch(ignoreRejection);
     setPresetName('');
   };
 
@@ -208,7 +110,7 @@ export function AmbianceSounds({
         if (volume > 0) {
           const sound = bars.find((s) => s.sound.filename === filename);
           if (sound?.sound?.credit) {
-            showCreditToast(sound.sound.name, sound.sound.credit);
+            reportCredit(sound.sound.name, sound.sound.credit);
           }
         }
       });
@@ -274,10 +176,7 @@ export function AmbianceSounds({
         },
       };
 
-      const handler = messageHandlers[msg.type as keyof typeof messageHandlers];
-      if (handler) {
-        handler(msg.content);
-      }
+      dispatchSocketMessage(msg, messageHandlers);
     },
     [handleAmbianceStatusUpdate, handleStatusRequest, handleStatusResponse]
   );
@@ -303,23 +202,83 @@ export function AmbianceSounds({
         overflow: 'hidden',
       }}
     >
-      <Group justify="space-between" align="center" wrap="wrap" px="xs" mt="xs">
-        <Stack gap={2}>
-          <Text fw={700} size="sm" tt="uppercase" c="dimmed">
-            Ambiance Sounds
-          </Text>
-        </Stack>
-        <Group gap="xs" wrap="wrap">
-          <Badge size="sm" variant="light" color="gray">
-            {bars.length} {bars.length !== 1 ? ' ambiance sounds' : ' ambiance sound'}
-          </Badge>
-          {Boolean(userId) && (
+      <Group justify="space-between" align="center" wrap="nowrap" px="xs" mt={isMobile ? 4 : 'xs'}>
+        <Text fw={700} size="sm" tt="uppercase" c="dimmed">
+          Ambiance Sounds
+        </Text>
+        <Group gap="xs" wrap="nowrap">
+          {/* Count badge hidden on mobile to save space — the title already
+              says what the panel is */}
+          {!isMobile && (
+            <Badge size="sm" variant="light" color="gray">
+              {bars.length} {bars.length !== 1 ? ' ambiance sounds' : ' ambiance sound'}
+            </Badge>
+          )}
+          {dragEnabled && (
             <Badge size="sm" variant="light" color="teal">
               Drag enabled
             </Badge>
           )}
         </Group>
       </Group>
+
+      {/* Mobile: all controls on a single line at the top of the panel, the
+          sound list takes all the available space below */}
+      {isMobile && (
+        <Box bg="dark.8" px="xs" py={4}>
+          <Group gap={4} wrap="nowrap" style={{ overflowX: 'auto' }}>
+            {contexts.length > 1 && (
+              <CustomCombobox
+                value={context}
+                onChange={(v) => setContext(v ?? 'All')}
+                data={contexts}
+                placeholder="Context"
+                size="compact-xs"
+              />
+            )}
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              onClick={handleReset}
+              px={6}
+              aria-label="Reset"
+            >
+              <IconRefresh size={14} />
+            </Button>
+            {userId && (
+              <>
+                <TextInput
+                  size="xs"
+                  placeholder="Preset name"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.currentTarget.value)}
+                  style={{ width: 100, flexShrink: 0 }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
+                />
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  onClick={handleSavePreset}
+                  disabled={!presetName.trim()}
+                  px={6}
+                  aria-label="Save preset"
+                >
+                  <IconDeviceFloppy size={14} />
+                </Button>
+                {presetNames.length > 0 && (
+                  <CustomCombobox
+                    value=""
+                    onChange={handleApplyPreset}
+                    data={presetNames}
+                    placeholder="Load"
+                    size="compact-xs"
+                  />
+                )}
+              </>
+            )}
+          </Group>
+        </Box>
+      )}
 
       <ScrollArea px={10} pb={5} style={{ flex: 1 }} type="auto">
         {bars.length === 0 && (
@@ -338,64 +297,67 @@ export function AmbianceSounds({
                 onChange={handleChange}
                 moveItem={moveItem}
                 onDragEnd={handleDragEnd}
-                showDragHandle={Boolean(userId)}
+                showDragHandle={dragEnabled}
               />
             ))}
           </div>
         </DndProvider>
       </ScrollArea>
-      <Box bg="dark.8" p="xs">
-        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-          <Group gap="xs" wrap="wrap">
-            {contexts.length > 1 && (
-              <CustomCombobox
-                value={context}
-                onChange={(v) => setContext(v ?? 'All')}
-                data={contexts}
-                placeholder="Context"
-              />
-            )}
-            <Button
-              size="xs"
-              variant="subtle"
-              leftSection={<IconRefresh size={14} />}
-              onClick={handleReset}
-            >
-              Reset
-            </Button>
-          </Group>
 
-          {userId && (
-            <Group gap="xs" wrap="wrap" className="ambiance-preset-controls">
-              <TextInput
-                size="xs"
-                placeholder="Preset name"
-                value={presetName}
-                onChange={(e) => setPresetName(e.currentTarget.value)}
-                className="ambiance-preset-input"
-                onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
-              />
-              <Button
-                size="xs"
-                variant="default"
-                leftSection={<IconDeviceFloppy size={14} />}
-                onClick={handleSavePreset}
-                disabled={!presetName.trim()}
-              >
-                Save
-              </Button>
-              {presetNames.length > 0 && (
+      {!isMobile && (
+        <Box bg="dark.8" p="xs">
+          <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+            <Group gap="xs" wrap="wrap">
+              {contexts.length > 1 && (
                 <CustomCombobox
-                  value=""
-                  onChange={handleApplyPreset}
-                  data={presetNames}
-                  placeholder="Load preset..."
+                  value={context}
+                  onChange={(v) => setContext(v ?? 'All')}
+                  data={contexts}
+                  placeholder="Context"
                 />
               )}
+              <Button
+                size="xs"
+                variant="subtle"
+                leftSection={<IconRefresh size={14} />}
+                onClick={handleReset}
+              >
+                Reset
+              </Button>
             </Group>
-          )}
-        </Group>
-      </Box>
+
+            {userId && (
+              <Group gap="xs" wrap="wrap" className="ambiance-preset-controls">
+                <TextInput
+                  size="xs"
+                  placeholder="Preset name"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.currentTarget.value)}
+                  className="ambiance-preset-input"
+                  onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
+                />
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconDeviceFloppy size={14} />}
+                  onClick={handleSavePreset}
+                  disabled={!presetName.trim()}
+                >
+                  Save
+                </Button>
+                {presetNames.length > 0 && (
+                  <CustomCombobox
+                    value=""
+                    onChange={handleApplyPreset}
+                    data={presetNames}
+                    placeholder="Load preset..."
+                  />
+                )}
+              </Group>
+            )}
+          </Group>
+        </Box>
+      )}
     </Stack>
   );
 }

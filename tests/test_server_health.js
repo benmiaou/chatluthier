@@ -2,7 +2,7 @@
  * Simple test to check server health and debug cookie issues
  */
 
-const fetch = require('node-fetch');
+// Uses the global fetch (Node.js >= 18)
 
 async function testServerHealth() {
   console.log('🏥 Testing server health and cookie debugging...\n');

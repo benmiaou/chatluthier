@@ -1,8 +1,6 @@
 import {
   Box,
-  Button,
   Group,
-  Modal,
   Slider,
   Stack,
   Text,
@@ -10,27 +8,30 @@ import {
   Grid,
   ActionIcon,
   Avatar,
+  Button,
 } from '@mantine/core';
-import { useDisclosure, useMediaQuery } from '@mantine/hooks';
+import { useMediaQuery } from '@mantine/hooks';
 import { CustomCombobox } from './CustomCombobox';
 import {
   IconPlayerPlay,
+  IconPlayerPause,
   IconPlayerSkipForward,
   IconPlayerStop,
   IconVolume,
 } from '@tabler/icons-react';
-import { useBackgroundMusic } from '../../hooks/useBackgroundMusic';
-import { useSocketContext, type WsMessage } from '../../contexts/SocketContext';
-import { useState, useCallback, useEffect } from 'react';
 import type React from 'react';
 import { SETTINGS } from '../../constants/settings';
-
-import type { BackgroundMusicCategory, Sound } from '../../types/sound';
-import { bgScenes, bgMatchesCategoryAndContext } from '../../types/sound';
+import type { BackgroundMusicCategory } from '../../types/sound';
+import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
+import {
+  BackgroundMusicProvider,
+  useBackgroundMusicContext,
+  useRequiredBackgroundMusicContext,
+} from '../../contexts/BackgroundMusicContext';
 
 interface BackgroundMusicProps {
   userId?: string | null;
-  isAdmin?: boolean;
+  variant?: 'full' | 'compact';
 }
 
 const CATEGORIES: { value: BackgroundMusicCategory; label: string }[] = [
@@ -40,498 +41,331 @@ const CATEGORIES: { value: BackgroundMusicCategory; label: string }[] = [
   { value: 'all', label: 'All' },
 ];
 
-export function BackgroundMusic({
-  userId = null,
-}: Readonly<BackgroundMusicProps>): React.JSX.Element {
-  const isMobile = useMediaQuery('(max-width: 48em)');
-  const { send, addMessageHandler, sessionId } = useSocketContext();
-  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [modalOpened, { open, close }] = useDisclosure(false);
-  const [userInteracted, setUserInteracted] = useState(false);
-  const [filterContext, setFilterContext] = useState<string>('All');
-  const [isLeader, setIsLeader] = useState(false);
+/**
+ * Presentational player views. Each reads the shared playback state from
+ * BackgroundMusicContext so every mounted view shows and controls the same
+ * playback. Split into small components to keep cognitive complexity (S3776)
+ * under the threshold.
+ */
 
-  // Notify server when track ends (if this client is leader)
-  const notifyTrackEnded = useCallback(() => {
-    if (sessionId && isLeader) {
-      send({ type: 'trackEnded', id: sessionId });
-    }
-  }, [sessionId, isLeader, send]);
-
-  const {
-    currentSound,
-    activeCategory,
-    isPlaying,
-    volume,
-    progress,
-    context,
-    playCategory,
-    playSpecificSound,
-    next,
-    stop,
-    setVolume,
-    seekTo,
-    sounds,
-    getCurrentTime,
-    handleSetContext,
-    setOnTrackEnded,
-  } = useBackgroundMusic(
-    userId,
-    () => {
-      if (!autoplayBlocked) {
-        setAutoplayBlocked(true);
-        open();
-      }
-    },
-    notifyTrackEnded,
-    sessionId
+function PlayPauseButton({
+  iconSize,
+  actionSize,
+}: Readonly<{ iconSize: number; actionSize: 'sm' | 'md' }>): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { currentSound, isPlaying, handleTogglePlay } = ctx;
+  return (
+    <ActionIcon
+      size={actionSize}
+      variant="subtle"
+      onClick={handleTogglePlay}
+      disabled={!currentSound && !isPlaying}
+      aria-label={isPlaying ? 'Pause background music' : 'Play background music'}
+    >
+      {isPlaying ? <IconPlayerPause size={iconSize} /> : <IconPlayerPlay size={iconSize} />}
+    </ActionIcon>
   );
+}
 
-  // Set up track ended callback
-  useEffect(() => {
-    // Only set track ended callback if we're the leader AND in a session
-    // This prevents client-side auto-play from interfering with server-controlled playback
-    setOnTrackEnded(sessionId && isLeader ? notifyTrackEnded : undefined);
-  }, [sessionId, isLeader, setOnTrackEnded, notifyTrackEnded]);
-
-  // Check and set leader status
-  const checkLeaderStatus = useCallback(() => {
-    if (sessionId) {
-      send({ type: 'getLeaderStatus', id: sessionId });
-    }
-  }, [sessionId, send]);
-
-  // Set this client as leader when playing background music
-  const setAsLeader = useCallback(() => {
-    if (sessionId) {
-      send({ type: 'setLeader', id: sessionId });
-    }
-  }, [sessionId, send]);
-
-  // Broadcast music change to session peers
-  const handlePlayCategory = useCallback(
-    async (category: BackgroundMusicCategory) => {
-      if (!userInteracted) {
-        setUserInteracted(true);
-      }
-
-      // Set as leader when playing background music
-      setAsLeader();
-
-      // Generate the playlist for this category
-      const filteredSounds = sounds.filter((s) =>
-        bgMatchesCategoryAndContext(s, category, context)
-      );
-
-      // Send the playlist to server if we're in a session
-      if (sessionId) {
-        const playlist = filteredSounds.map((s) => s.filename);
-        send({
-          type: 'setPlaylist',
-          id: sessionId,
-          content: {
-            playlist: playlist,
-            currentTrackIndex: 0,
-          },
-        });
-      }
-
-      await playCategory(category);
-    },
-    [playCategory, userInteracted, setAsLeader, sounds, context, sessionId, send]
-  );
-
-  // When a track starts, broadcast to session
-  useEffect(() => {
-    if (currentSound && sessionId && userInteracted) {
-      const currentTime = getCurrentTime();
-      const content = {
-        filename: currentSound.filename,
-        credit: currentSound.credit,
-        timestamp: Date.now(),
-        currentTime,
-      };
-      send({ type: 'backgroundMusicChange', id: sessionId, content });
-    }
-  }, [currentSound, sessionId, send, getCurrentTime, userInteracted]);
-
-  // Message handler functions
-  const handleLeaderChange = useCallback(
-    (_content: { leaderId: string }) => {
-      // Check if the new leader is this client
-      // For now, we'll just check leader status when we receive this
-      checkLeaderStatus();
-    },
-    [checkLeaderStatus]
-  );
-
-  const handleLeaderStatus = useCallback((content: { isLeader: boolean; leaderId?: string }) => {
-    setIsLeader(content.isLeader);
-  }, []);
-
-  const handlePlaylistStatus = useCallback(
-    (_content: { playlist: string[]; currentTrackIndex: number }) => {
-      // Handle playlist updates from server
-      // console.log('Playlist status:', _content);
-    },
-    []
-  );
-
-  const handleBackgroundMusicChange = useCallback(
-    (content: {
-      filename?: string | null;
-      credit?: string;
-      timestamp?: number;
-      currentTime?: number;
-      trackKey?: string;
-      isAutoPlay?: boolean;
-    }) => {
-      // Handle auto-played tracks from server
-      if (content.trackKey && content.isAutoPlay) {
-        // Find the sound by track key (filename)
-        const sound = sounds.find((s) => s.filename === content.trackKey);
-        if (sound) {
-          playSpecificSound(sound).catch(() => {});
-        }
-        return;
-      }
-
-      if (content.filename) {
-        const sound = sounds.find((s) => s.filename === content.filename);
-        if (sound) {
-          // Only play if we're not already playing this sound
-          const currentSoundFilename = currentSound?.filename;
-          if (currentSoundFilename !== content.filename) {
-            playSpecificSound(sound).catch(() => {});
-          } else {
-            // Already playing this sound, ignoring duplicate play request
-          }
-        }
-      }
-    },
-    [playSpecificSound, sounds, currentSound]
-  );
-
-  const handleBackgroundMusicStop = useCallback(() => {
-    stop();
-  }, [stop]);
-
-  const handleStatusRequest = useCallback(
-    (content: { statusType?: string; type?: string }) => {
-      // Handle both statusRequest (statusType) and requestStatus (type) formats
-      const isBackgroundMusicRequest =
-        content.statusType === 'backgroundMusic' || content.type === 'backgroundMusic';
-      if (isBackgroundMusicRequest && currentSound) {
-        const currentTime = getCurrentTime();
-        const statusData = {
-          filename: currentSound.filename,
-          credit: currentSound.credit || '',
-          isPlaying,
-          timestamp: Date.now(),
-          currentTime,
-        };
-        send({
-          type: 'statusResponse',
-          id: sessionId,
-          content: { statusType: 'backgroundMusic', statusData },
-        });
-      }
-    },
-    [currentSound, isPlaying, sessionId, send, getCurrentTime]
-  );
-
-  const handleStatusResponse = useCallback(
-    (content: {
-      statusType: string;
-      statusData: {
-        filename?: string;
-        credit?: string;
-        isPlaying: boolean;
-        timestamp?: number;
-        currentTime?: number;
-      };
-    }) => {
-      if (content.statusType === 'backgroundMusic' && content.statusData) {
-        if (content.statusData.isPlaying) {
-          if (content.statusData.filename) {
-            const sound = sounds.find((s) => s.filename === content.statusData.filename);
-            if (sound) {
-              // Only sync if we're not already playing this sound
-              const currentSoundFilename = currentSound?.filename;
-              if (currentSoundFilename !== content.statusData.filename) {
-                // Pass the currentTime from status to sync playback position
-                playSpecificSound(sound).catch(() => {});
-              } else {
-                // Already playing this sound, ignoring sync request
-              }
-            }
-          }
-        } else {
-          stop();
-        }
-      }
-    },
-    [playSpecificSound, stop, sounds, currentSound]
-  );
-
-  // Check leader status when session changes or on initial load
-  useEffect(() => {
-    if (sessionId) {
-      checkLeaderStatus();
-    }
-  }, [sessionId, checkLeaderStatus]);
-
-  useEffect(() => {
-    return addMessageHandler((msg: WsMessage) => {
-      if (!msg.content && msg.type !== 'backgroundMusicStop') {
-        return;
-      }
-
-      const handlers: Record<string, (content: unknown) => void> = {
-        backgroundMusicChange: (c) =>
-          handleBackgroundMusicChange(c as Parameters<typeof handleBackgroundMusicChange>[0]),
-        backgroundMusicStop: () => handleBackgroundMusicStop(),
-        statusRequest: (c) => handleStatusRequest(c as { statusType: string }),
-        requestStatus: (c) => handleStatusRequest(c as { type: string }),
-        statusResponse: (c) =>
-          handleStatusResponse(c as Parameters<typeof handleStatusResponse>[0]),
-        leaderChange: (c) => handleLeaderChange(c as { leaderId: string }),
-        leaderStatus: (c) => handleLeaderStatus(c as { isLeader: boolean; leaderId?: string }),
-        playlistStatus: (c) =>
-          handlePlaylistStatus(c as { playlist: string[]; currentTrackIndex: number }),
-      };
-
-      const handler = handlers[msg.type];
-      if (handler) {
-        handler(msg.content);
-      }
-    });
-  }, [
-    addMessageHandler,
-    handleBackgroundMusicChange,
-    handleBackgroundMusicStop,
-    handleStatusRequest,
-    handleStatusResponse,
-    handleLeaderChange,
-    handleLeaderStatus,
-    handlePlaylistStatus,
-  ]);
-
-  const handleVolumeChange = useCallback(
-    (v: number) => {
-      if (!userInteracted) {
-        setUserInteracted(true);
-      }
-      setVolume(v);
-    },
-    [setVolume, userInteracted]
-  );
-
-  const handleNext = useCallback(() => {
-    if (!userInteracted) {
-      setUserInteracted(true);
-    }
-    next();
-  }, [next, userInteracted]);
-
-  const handlePlayCurrentSound = useCallback(() => {
-    if (!userInteracted) {
-      setUserInteracted(true);
-    }
-    if (currentSound) {
-      // Set as leader when playing background music
-      setAsLeader();
-      playSpecificSound(currentSound).catch(() => {});
-    }
-  }, [currentSound, playSpecificSound, userInteracted, setAsLeader]);
-
-  const handleStop = useCallback(() => {
-    if (!userInteracted) {
-      setUserInteracted(true);
-    }
-    stop();
-    if (sessionId) {
-      send({ type: 'backgroundMusicStop', id: sessionId });
-    }
-  }, [stop, send, sessionId, userInteracted]);
-
-  const contexts = ['All', ...Array.from(new Set(sounds.flatMap((s) => bgScenes(s))))];
-
-  const filterSoundsByContextAndCategory = (
-    sound: Sound,
-    contextFilter: string,
-    categoryFilter: BackgroundMusicCategory
-  ) => bgMatchesCategoryAndContext(sound, categoryFilter, contextFilter);
-
-  const handleSeek = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!userInteracted) {
-        setUserInteracted(true);
-      }
-      const rect = e.currentTarget.getBoundingClientRect();
-      seekTo(((e.clientX - rect.left) / rect.width) * 100);
-    },
-    [seekTo, userInteracted]
-  );
-
+function TransportButtons({ iconSize }: Readonly<{ iconSize: number }>): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { isPlaying, handleStop, handleNext } = ctx;
   return (
     <>
-      <Box
-        px="xs"
-        h={isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT}
-        style={{
-          height: isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
-          minHeight: isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
-          maxHeight: isMobile ? 140 : SETTINGS.BACKGROUND_MUSIC_HEIGHT,
-          overflow: 'hidden',
-        }}
-      >
-        <Grid gutter={isMobile ? 6 : 'sm'}>
-          <Grid.Col span={{ base: 12, md: 5 }}>
-            {/* Current track info */}
-            <Group gap="xs" align="flex-start" wrap="nowrap">
-              <Avatar radius="md" size={isMobile ? 'sm' : 'md'}>
-                <Box
-                  className={
-                    isPlaying && currentSound
-                      ? 'background-music-equalizer background-music-equalizer-playing'
-                      : 'background-music-equalizer'
-                  }
-                >
-                  <span className="background-music-equalizer-bar" />
-                  <span className="background-music-equalizer-bar" />
-                  <span className="background-music-equalizer-bar" />
-                </Box>
-              </Avatar>
-              <Stack gap="3" justify="flex-start" align="flex-start" ta="left" w="100%">
-                <Text size="xs" c="dimmed" ta="left" className="background-music-track-title">
-                  {currentSound?.name ?? currentSound?.filename ?? 'No track playing'}
-                </Text>
-                {currentSound?.credit && (
-                  <Text
-                    size="xs"
-                    c="dimmed"
-                    fs="italic"
-                    truncate
-                    dangerouslySetInnerHTML={{ __html: currentSound.credit }}
-                  />
-                )}
-              </Stack>
-            </Group>
-            {/* Category buttons + context filter */}
-            <Group gap={3} wrap="wrap">
-              {CATEGORIES.map(({ value, label }) => {
-                const count = sounds.filter((s) =>
-                  filterSoundsByContextAndCategory(s, filterContext, value)
-                ).length;
-                return (
-                  <Button
-                    key={value}
-                    size="compact-xs"
-                    variant={activeCategory === value ? 'filled' : 'light'}
-                    className="background-music-category-btn"
-                    onClick={() => handlePlayCategory(value)}
-                  >
-                    Play {label} ({count})
-                  </Button>
-                );
-              })}
-              <CustomCombobox
-                value={filterContext}
-                onChange={(v) => {
-                  setFilterContext(v);
-                  handleSetContext(v);
-                }}
-                data={contexts}
-                placeholder="Context"
-                size="compact-xs"
-              />
-            </Group>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 7 }} ta="center">
-            <Box bg="dark.8" px="15" style={{ borderRadius: 8 }}>
-              <Group gap="xs" align="flex-start" wrap="nowrap">
-                <ActionIcon
-                  size={isMobile ? 'sm' : 'md'}
-                  variant="subtle"
-                  onClick={handlePlayCurrentSound}
-                  disabled={!currentSound || (isPlaying && !autoplayBlocked)}
-                >
-                  <IconPlayerPlay size={isMobile ? 16 : 18} />
-                </ActionIcon>
-                <ActionIcon
-                  size={isMobile ? 'sm' : 'md'}
-                  variant="subtle"
-                  onClick={handleStop}
-                  disabled={!isPlaying}
-                >
-                  <IconPlayerStop size={isMobile ? 16 : 18} />
-                </ActionIcon>
-                <ActionIcon
-                  size={isMobile ? 'sm' : 'md'}
-                  variant="subtle"
-                  onClick={handleNext}
-                  disabled={!isPlaying}
-                >
-                  <IconPlayerSkipForward size={isMobile ? 16 : 18} />
-                </ActionIcon>
-                {/* Progress bar */}
-                <Box
-                  mt={15}
-                  style={{ cursor: 'pointer', flex: 1, minWidth: 120, maxWidth: '100%' }}
-                  onClick={handleSeek}
-                  className="background-music-progress-wrap"
-                >
-                  <Progress value={progress} size="sm" radius="xs" color="maroon" />
-                </Box>
-                <Group gap={6} mt={8}>
-                  <IconVolume size={isMobile ? 16 : 20} color="var(--mantine-color-dimmed)" />
-                  <Slider
-                    size="xs"
-                    w={isMobile ? 70 : 100}
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={volume}
-                    onChange={handleVolumeChange}
-                    label={isMobile ? null : (v) => `${Math.round(v * 100)}%`}
-                  />
-                </Group>
-              </Group>
-            </Box>
-          </Grid.Col>
-        </Grid>
-      </Box>
-
-      {/* Autoplay Permission Modal */}
-      <Modal
-        opened={modalOpened}
-        onClose={close}
-        title="Playback Permission Required"
-        centered
-        withCloseButton={false}
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            The browser blocked automatic playback. Please click &quot;Allow Playback&quot; to
-            enable background music.
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              onClick={() => {
-                close();
-                setAutoplayBlocked(false);
-              }}
-            >
-              Not Now
-            </Button>
-            <Button variant="filled" onClick={handlePlayCurrentSound}>
-              Allow Audio
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+      <PlayPauseButton iconSize={iconSize} actionSize="sm" />
+      <ActionIcon size="sm" variant="subtle" onClick={handleStop} disabled={!isPlaying}>
+        <IconPlayerStop size={iconSize} />
+      </ActionIcon>
+      <ActionIcon size="sm" variant="subtle" onClick={handleNext} disabled={!isPlaying}>
+        <IconPlayerSkipForward size={iconSize} />
+      </ActionIcon>
     </>
   );
+}
+
+function ProgressBar(): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { progress, handleSeek } = ctx;
+  return (
+    <Box
+      style={{ cursor: 'pointer', flex: 1, minWidth: 60 }}
+      onClick={handleSeek}
+      className="background-music-progress-wrap"
+    >
+      <Progress value={progress} size="sm" radius="xs" color="maroon" />
+    </Box>
+  );
+}
+
+function VolumeControl({ width }: Readonly<{ width: number }>): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { volume, handleVolumeChange } = ctx;
+  return (
+    <Group gap={4} wrap="nowrap">
+      <IconVolume size={14} color="var(--mantine-color-dimmed)" />
+      <Slider
+        size="xs"
+        w={width}
+        min={0}
+        max={1}
+        step={0.01}
+        value={volume}
+        onChange={handleVolumeChange}
+      />
+    </Group>
+  );
+}
+
+function CategoryButtons({ withCounts }: Readonly<{ withCounts: boolean }>): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { activeCategory, handlePlayCategory, countForCategory } = ctx;
+  return (
+    <>
+      {CATEGORIES.map(({ value, label }) => (
+        <Button
+          key={value}
+          size="compact-xs"
+          variant={activeCategory === value ? 'filled' : 'light'}
+          className="background-music-category-btn"
+          onClick={() => handlePlayCategory(value)}
+          px={6}
+        >
+          {withCounts ? `Play ${label} (${countForCategory(value)})` : label}
+        </Button>
+      ))}
+    </>
+  );
+}
+
+function ContextFilter(): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { filterContext, contexts, handleFilterContextChange } = ctx;
+  return (
+    <CustomCombobox
+      value={filterContext}
+      onChange={handleFilterContextChange}
+      data={contexts}
+      placeholder="Context"
+      size="compact-xs"
+    />
+  );
+}
+
+/** Mobile bar: 3 lines — track credit / transport / categories+context. */
+function CompactBar(): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { currentSound } = ctx;
+  return (
+    <Box
+      px="xs"
+      py={4}
+      h={SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_BAR}
+      style={{
+        height: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_BAR,
+        minHeight: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_BAR,
+        maxHeight: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_BAR,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        gap: 2,
+      }}
+    >
+      {/* Line 1: current track + credit */}
+      <Group gap={6} wrap="nowrap" align="center">
+        <Text
+          size="xs"
+          fw={600}
+          truncate
+          style={{ flex: '0 1 auto', maxWidth: '45%' }}
+          className="background-music-track-title"
+        >
+          {currentSound?.name ?? currentSound?.filename ?? 'No track'}
+        </Text>
+        {currentSound?.credit && (
+          <Text
+            size="xs"
+            c="dimmed"
+            fs="italic"
+            truncate
+            style={{ flex: 1 }}
+            dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(currentSound.credit) }}
+          />
+        )}
+      </Group>
+
+      {/* Line 2: transport controls + progress + volume */}
+      <Group gap="xs" wrap="nowrap" w="100%" align="center">
+        <TransportButtons iconSize={16} />
+        <ProgressBar />
+        <VolumeControl width={50} />
+      </Group>
+
+      {/* Line 3: category buttons + context selector (no counts on mobile) */}
+      <Group gap={4} wrap="nowrap" style={{ overflowX: 'auto' }}>
+        <CategoryButtons withCounts={false} />
+        <ContextFilter />
+      </Group>
+    </Box>
+  );
+}
+
+function EqualizerAvatar({ size }: Readonly<{ size: 'sm' | 'md' }>): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const { isPlaying, currentSound } = ctx;
+  return (
+    <Avatar radius="md" size={size}>
+      <Box
+        className={
+          isPlaying && currentSound
+            ? 'background-music-equalizer background-music-equalizer-playing'
+            : 'background-music-equalizer'
+        }
+      >
+        <span className="background-music-equalizer-bar" />
+        <span className="background-music-equalizer-bar" />
+        <span className="background-music-equalizer-bar" />
+      </Box>
+    </Avatar>
+  );
+}
+
+function TrackInfo(): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  const { currentSound } = ctx;
+  return (
+    <Group gap="xs" align="flex-start" wrap="nowrap">
+      <EqualizerAvatar size={isMobile ? 'sm' : 'md'} />
+      <Stack gap="3" justify="flex-start" align="flex-start" ta="left" w="100%">
+        <Text size="xs" c="dimmed" ta="left" className="background-music-track-title">
+          {currentSound?.name ?? currentSound?.filename ?? 'No track playing'}
+        </Text>
+        {currentSound?.credit && (
+          <Text
+            size="xs"
+            c="dimmed"
+            fs="italic"
+            truncate
+            dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(currentSound.credit) }}
+          />
+        )}
+      </Stack>
+    </Group>
+  );
+}
+
+function FullTransport(): React.JSX.Element {
+  const ctx = useRequiredBackgroundMusicContext();
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  const { isPlaying, handleStop, handleNext, progress, handleSeek, volume, handleVolumeChange } =
+    ctx;
+  const iconSize = isMobile ? 16 : 18;
+  return (
+    <Box bg="dark.8" px="15" style={{ borderRadius: 8 }}>
+      <Group gap="xs" align="flex-start" wrap="nowrap">
+        <PlayPauseButton iconSize={iconSize} actionSize={isMobile ? 'sm' : 'md'} />
+        <ActionIcon
+          size={isMobile ? 'sm' : 'md'}
+          variant="subtle"
+          onClick={handleStop}
+          disabled={!isPlaying}
+        >
+          <IconPlayerStop size={iconSize} />
+        </ActionIcon>
+        <ActionIcon
+          size={isMobile ? 'sm' : 'md'}
+          variant="subtle"
+          onClick={handleNext}
+          disabled={!isPlaying}
+        >
+          <IconPlayerSkipForward size={iconSize} />
+        </ActionIcon>
+        <Box
+          mt={15}
+          style={{ cursor: 'pointer', flex: 1, minWidth: 120, maxWidth: '100%' }}
+          onClick={handleSeek}
+          className="background-music-progress-wrap"
+        >
+          <Progress value={progress} size="sm" radius="xs" color="maroon" />
+        </Box>
+        <Group gap={6} mt={8}>
+          <IconVolume size={isMobile ? 16 : 20} color="var(--mantine-color-dimmed)" />
+          <Slider
+            size="xs"
+            w={isMobile ? 70 : 100}
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            onChange={handleVolumeChange}
+            label={isMobile ? null : (v) => `${Math.round(v * 100)}%`}
+          />
+        </Group>
+      </Group>
+    </Box>
+  );
+}
+
+/** Full strip (desktop, and anywhere the compact bar is not used). */
+function FullStrip(): React.JSX.Element {
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  const height = isMobile
+    ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE
+    : SETTINGS.BACKGROUND_MUSIC_HEIGHT;
+  return (
+    <Box
+      px="xs"
+      h={height}
+      style={{ height, minHeight: height, maxHeight: height, overflow: 'hidden' }}
+    >
+      <Grid gap={isMobile ? 6 : 'sm'}>
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <TrackInfo />
+          <Group gap={3} wrap="wrap">
+            <CategoryButtons withCounts />
+            <ContextFilter />
+          </Group>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 7 }} ta="center">
+          <FullTransport />
+        </Grid.Col>
+      </Grid>
+    </Box>
+  );
+}
+
+function BackgroundMusicView({
+  variant,
+}: Readonly<{ variant: 'full' | 'compact' }>): React.JSX.Element {
+  const isMobile = useMediaQuery('(max-width: 48em)');
+  if (variant === 'compact' && isMobile) {
+    return <CompactBar />;
+  }
+  return <FullStrip />;
+}
+
+/**
+ * Player view wrapped in the shared playback provider.
+ *
+ * When no provider is mounted above (standalone usage, tests), a dedicated
+ * provider is created so the view still works. Applications should mount one
+ * BackgroundMusicProvider high in the tree so all views share the same
+ * playback state.
+ */
+export function BackgroundMusic({
+  userId = null,
+  variant = 'full',
+}: Readonly<BackgroundMusicProps>): React.JSX.Element {
+  const ctx = useBackgroundMusicContext();
+
+  if (!ctx) {
+    return (
+      <BackgroundMusicProvider userId={userId}>
+        <BackgroundMusicView variant={variant} />
+      </BackgroundMusicProvider>
+    );
+  }
+
+  return <BackgroundMusicView variant={variant} />;
 }

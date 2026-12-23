@@ -31,3 +31,34 @@ if (typeof globalThis.fetch === 'undefined') {
   // Wrap existing fetch so tests can spy on it
   globalThis.fetch = jest.fn(globalThis.fetch);
 }
+
+// Polyfill window.matchMedia (not implemented in jsdom)
+if (typeof globalThis.window !== 'undefined' && !globalThis.window.matchMedia) {
+  globalThis.window.matchMedia = (query) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  });
+}
+
+// Polyfill scrollIntoView (not implemented in jsdom, used by Mantine Combobox)
+if (typeof globalThis.Element !== 'undefined' && !globalThis.Element.prototype.scrollIntoView) {
+  globalThis.Element.prototype.scrollIntoView = () => {};
+}
+
+// Polyfill ResizeObserver (not implemented in jsdom, used by Mantine SegmentedControl/FloatingIndicator)
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  if (typeof globalThis.window !== 'undefined') {
+    globalThis.window.ResizeObserver = globalThis.ResizeObserver;
+  }
+}

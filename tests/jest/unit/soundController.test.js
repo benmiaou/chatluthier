@@ -35,6 +35,8 @@ const db = require('../../../srv/database/db');
 describe('soundController', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // the controller caches base sound listings in-memory — reset between tests
+    soundController.invalidateBaseSoundsCache();
     db.query = jest.fn().mockResolvedValue([]);
   });
 

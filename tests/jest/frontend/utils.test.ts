@@ -234,7 +234,7 @@ describe('Frontend utility modules', () => {
       localStorage.setItem('key2', 'value2');
       localStorage.clear();
 
-      expect(localStorage.length).toBe(0);
+      expect(localStorage).toHaveLength(0);
     });
   });
 
@@ -261,7 +261,7 @@ describe('Frontend utility modules', () => {
       const error = new Error('Test error');
 
       expect(error.message).toBe('Test error');
-      expect(error instanceof Error).toBe(true);
+      expect(error).toBeInstanceOf(Error);
     });
 
     it('should extract error message', () => {
@@ -284,6 +284,16 @@ describe('Frontend utility modules', () => {
       const error = { message: 'Network error', status: 0 };
 
       expect(error.status).toBe(0);
+    });
+  });
+
+  describe('ignoreRejection', () => {
+    it('swallows rejections when used as a catch handler', async () => {
+      const { ignoreRejection } = await import('../../../src/utils/ignoreRejection');
+      await expect(
+        Promise.reject(new Error('boom')).catch(ignoreRejection)
+      ).resolves.toBeUndefined();
+      expect(() => ignoreRejection()).not.toThrow();
     });
   });
 });
