@@ -52,5 +52,33 @@ export const theme = createTheme({
         style: { borderColor: '#ee951f' },
       },
     },
+    // All floating dropdowns (Combobox/Select/Menu/Popover/Tooltip) are portaled
+    // to body while their anchors live in fixed or overflow:hidden containers,
+    // on a page whose html/body/#root are overflow:hidden — a box that stays
+    // programmatically scrollable (focus scroll-into-view). The default
+    // "absolute" floating strategy derives coordinates from scroll offsets and
+    // offsetParent, which left dropdowns off-page and made the layout jump on
+    // mobile (burger menu, ambiance context combobox). "fixed" positions
+    // against the viewport and is immune to scroll state.
+    Combobox: {
+      defaultProps: {
+        floatingStrategy: 'fixed',
+      },
+    },
+    Menu: {
+      defaultProps: {
+        floatingStrategy: 'fixed',
+      },
+    },
+    Popover: {
+      defaultProps: {
+        floatingStrategy: 'fixed',
+      },
+    },
+    Tooltip: {
+      defaultProps: {
+        floatingStrategy: 'fixed',
+      },
+    },
   },
 });
