@@ -135,9 +135,21 @@ export function AppHeader(): React.ReactElement {
           {/* Controlled menu: onChange is the single source of truth for open/close
             (target clicks, click-outside, escape, item clicks). The Burger must NOT
             carry its own onClick — Menu.Target composes it with its own toggle,
-            which double-toggles the menu (opens then immediately closes). */}
+            which double-toggles the menu (opens then immediately closes).
+            floatingStrategy="fixed": the dropdown is portaled to body while its
+            anchor lives in the position:fixed AppShell header, on a page whose
+            html/body/#root are overflow:hidden (still programmatically scrollable
+            via focus scroll-into-view). The default "absolute" strategy derives
+            coordinates from scroll offsets/offsetParent, which could leave the
+            dropdown off-page and make the layout jump; "fixed" positions against
+            the viewport and is immune to scroll state. */}
           {actions.length > 0 && (
-            <Menu opened={menuOpened} onChange={setMenuOpened} position="bottom-end">
+            <Menu
+              opened={menuOpened}
+              onChange={setMenuOpened}
+              position="bottom-end"
+              floatingStrategy="fixed"
+            >
               <Menu.Target>
                 <Burger opened={menuOpened} hiddenFrom="sm" aria-label="Open actions menu" />
               </Menu.Target>

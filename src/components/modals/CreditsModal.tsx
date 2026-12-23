@@ -1,4 +1,5 @@
 import { Modal, Stack, Text, Group, Tabs, rem } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { apiFetch } from '../../services/api';
 import { EP } from '../../services/endpoints';
 
@@ -35,8 +36,115 @@ interface SoundEntry {
   creditUrl?: string;
 }
 
+/**
+ * One credit card: name, sanitized credit HTML and optional source link.
+ * Desktop keeps the historical layout (fixed 200px name column, source
+ * indented by 210px). Mobile stacks name/credit/source vertically: the
+ * fixed columns overflowed small screens horizontally.
+ */
+function CreditItem({
+  item,
+  isMobile,
+}: {
+  readonly item: CreditEntry;
+  readonly isMobile: boolean;
+}): React.JSX.Element {
+  return (
+    <Stack
+      gap="xs"
+      style={{
+        padding: '0.5rem',
+
+        borderRadius: 'var(--mantine-radius-sm)',
+
+        backgroundColor: 'var(--main-background-color)',
+
+        transition: 'background-color 0.2s ease',
+      }}
+    >
+      <Group gap="sm" wrap={isMobile ? 'wrap' : 'nowrap'}>
+        <Text
+          fw={600}
+          style={{
+            minWidth: isMobile ? 0 : '200px',
+
+            color: 'var(--main-text)',
+          }}
+        >
+          {item.name}:
+        </Text>
+
+        <Text
+          size="sm"
+          style={{
+            flex: 1,
+
+            lineHeight: 1.6,
+
+            color: 'var(--main-text)',
+
+            overflowWrap: 'anywhere',
+          }}
+          dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
+        />
+      </Group>
+
+      {item.creditUrl && (
+        <Text
+          size="xs"
+          style={{
+            paddingLeft: isMobile ? 0 : '210px',
+
+            color: 'var(--main-text-placeholder)',
+          }}
+        >
+          Source:{' '}
+          <a
+            href={item.creditUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: 'var(--link-color)',
+            }}
+          >
+            {new URL(item.creditUrl).hostname}
+          </a>
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+function CreditPanel({
+  items,
+  isMobile,
+  emptyLabel,
+}: {
+  readonly items: CreditEntry[];
+  readonly isMobile: boolean;
+  readonly emptyLabel: string;
+}): React.JSX.Element {
+  if (items.length === 0) {
+    return (
+      <Text size="sm" c="dimmed" ta="center" py="xl">
+        {emptyLabel}
+      </Text>
+    );
+  }
+
+  return (
+    <Stack gap="md">
+      {items.map((item: CreditEntry) => (
+        <CreditItem key={item.name} item={item} isMobile={isMobile} />
+      ))}
+    </Stack>
+  );
+}
+
 export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): React.JSX.Element {
   const [credits, setCredits] = useState<CreditEntry[]>([]);
+
+  const isMobile = useMediaQuery('(max-width: 48em)');
 
   useEffect(() => {
     if (!opened) {
@@ -95,6 +203,84 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
     {}
   );
 
+  const panels = [
+    {
+      value: 'background',
+      label: 'Background Music',
+      icon: IconMusic,
+      items: byCategory['Background Music'] ?? [],
+      emptyLabel: 'No background music credits to display.',
+    },
+    {
+      value: 'ambiance',
+      label: 'Ambiance Sounds',
+      icon: IconCloud,
+      items: byCategory['Ambiance Sounds'] ?? [],
+      emptyLabel: 'No ambiance sounds credits to display.',
+    },
+    {
+      value: 'soundboard',
+      label: 'Soundboard',
+      icon: IconSpeakerphone,
+      items: byCategory.Soundboard ?? [],
+      emptyLabel: 'No soundboard credits to display.',
+    },
+  ];
+
+  const body = (
+    <Tabs
+      defaultValue="background"
+      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+    >
+      <Tabs.List grow>
+        {panels.map((panel) => (
+          <Tabs.Tab
+            key={panel.value}
+            value={panel.value}
+            aria-label={panel.label}
+            leftSection={<panel.icon size={rem(16)} />}
+          >
+            {isMobile ? null : panel.label}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+
+      <div
+        style={{
+          flex: 1,
+          overflow: 'auto',
+          marginTop: '1rem',
+          padding: isMobile ? '0 0.5rem' : '0 1rem',
+        }}
+      >
+        {panels.map((panel) => (
+          <Tabs.Panel key={panel.value} value={panel.value}>
+            <CreditPanel items={panel.items} isMobile={isMobile} emptyLabel={panel.emptyLabel} />
+          </Tabs.Panel>
+        ))}
+      </div>
+    </Tabs>
+  );
+
+  if (isMobile) {
+    return (
+      <Modal
+        opened={opened}
+        onClose={onClose}
+        title="Sound Credits"
+        fullScreen
+        styles={{
+          body: {
+            padding: '0',
+            height: 'calc(100dvh - 60px)',
+          },
+        }}
+      >
+        {body}
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       opened={opened}
@@ -125,248 +311,7 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
         },
       }}
     >
-      <Tabs
-        defaultValue="background"
-        style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
-      >
-        <Tabs.List grow>
-          <Tabs.Tab value="background" leftSection={<IconMusic size={rem(16)} />}>
-            Background Music
-          </Tabs.Tab>
-
-          <Tabs.Tab value="ambiance" leftSection={<IconCloud size={rem(16)} />}>
-            Ambiance Sounds
-          </Tabs.Tab>
-
-          <Tabs.Tab value="soundboard" leftSection={<IconSpeakerphone size={rem(16)} />}>
-            Soundboard
-          </Tabs.Tab>
-        </Tabs.List>
-
-        <div style={{ flex: 1, overflow: 'auto', marginTop: '1rem', padding: '0 1rem' }}>
-          <Tabs.Panel value="background">
-            {byCategory['Background Music']?.length > 0 ? (
-              <Stack gap="md">
-                {byCategory['Background Music'].map((item: CreditEntry) => (
-                  <Stack
-                    key={item.name}
-                    gap="xs"
-                    style={{
-                      padding: '0.5rem',
-
-                      borderRadius: 'var(--mantine-radius-sm)',
-
-                      backgroundColor: 'var(--main-background-color)',
-
-                      transition: 'background-color 0.2s ease',
-                    }}
-                  >
-                    <Group gap="sm" wrap="nowrap">
-                      <Text
-                        fw={600}
-                        style={{
-                          minWidth: '200px',
-
-                          color: 'var(--main-text)',
-                        }}
-                      >
-                        {item.name}:
-                      </Text>
-
-                      <Text
-                        size="sm"
-                        style={{
-                          flex: 1,
-
-                          lineHeight: 1.6,
-
-                          color: 'var(--main-text)',
-                        }}
-                        dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
-                      />
-                    </Group>
-
-                    {item.creditUrl && (
-                      <Text
-                        size="xs"
-                        style={{
-                          paddingLeft: '210px',
-
-                          color: 'var(--main-text-placeholder)',
-                        }}
-                      >
-                        Source:{' '}
-                        <a
-                          href={item.creditUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            color: 'var(--link-color)',
-                          }}
-                        >
-                          {new URL(item.creditUrl).hostname}
-                        </a>
-                      </Text>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            ) : (
-              <Text size="sm" c="dimmed" ta="center" py="xl">
-                No background music credits to display.
-              </Text>
-            )}
-          </Tabs.Panel>
-
-          <Tabs.Panel value="ambiance">
-            {byCategory['Ambiance Sounds']?.length > 0 ? (
-              <Stack gap="md">
-                {byCategory['Ambiance Sounds'].map((item: CreditEntry) => (
-                  <Stack
-                    key={item.name}
-                    gap="xs"
-                    style={{
-                      padding: '0.5rem',
-
-                      borderRadius: 'var(--mantine-radius-sm)',
-
-                      backgroundColor: 'var(--main-background-color)',
-
-                      transition: 'background-color 0.2s ease',
-                    }}
-                  >
-                    <Group gap="sm" wrap="nowrap">
-                      <Text
-                        fw={600}
-                        style={{
-                          minWidth: '200px',
-
-                          color: 'var(--main-text)',
-                        }}
-                      >
-                        {item.name}:
-                      </Text>
-
-                      <Text
-                        size="sm"
-                        style={{
-                          flex: 1,
-
-                          lineHeight: 1.6,
-
-                          color: 'var(--main-text)',
-                        }}
-                        dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
-                      />
-                    </Group>
-
-                    {item.creditUrl && (
-                      <Text
-                        size="xs"
-                        style={{
-                          paddingLeft: '210px',
-
-                          color: 'var(--main-text-placeholder)',
-                        }}
-                      >
-                        Source:{' '}
-                        <a
-                          href={item.creditUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            color: 'var(--link-color)',
-                          }}
-                        >
-                          {new URL(item.creditUrl).hostname}
-                        </a>
-                      </Text>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            ) : (
-              <Text size="sm" c="dimmed" ta="center" py="xl">
-                No ambiance sounds credits to display.
-              </Text>
-            )}
-          </Tabs.Panel>
-
-          <Tabs.Panel value="soundboard">
-            {byCategory.Soundboard?.length > 0 ? (
-              <Stack gap="md">
-                {byCategory.Soundboard.map((item: CreditEntry) => (
-                  <Stack
-                    key={item.name}
-                    gap="xs"
-                    style={{
-                      padding: '0.5rem',
-
-                      borderRadius: 'var(--mantine-radius-sm)',
-
-                      backgroundColor: 'var(--main-background-color)',
-
-                      transition: 'background-color 0.2s ease',
-                    }}
-                  >
-                    <Group gap="sm" wrap="nowrap">
-                      <Text
-                        fw={600}
-                        style={{
-                          minWidth: '200px',
-
-                          color: 'var(--main-text)',
-                        }}
-                      >
-                        {item.name}:
-                      </Text>
-
-                      <Text
-                        size="sm"
-                        style={{
-                          flex: 1,
-
-                          lineHeight: 1.6,
-
-                          color: 'var(--main-text)',
-                        }}
-                        dangerouslySetInnerHTML={{ __html: sanitizeCreditHtml(item.credit) }}
-                      />
-                    </Group>
-
-                    {item.creditUrl && (
-                      <Text
-                        size="xs"
-                        style={{
-                          paddingLeft: '210px',
-
-                          color: 'var(--main-text-placeholder)',
-                        }}
-                      >
-                        Source:{' '}
-                        <a
-                          href={item.creditUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            color: 'var(--link-color)',
-                          }}
-                        >
-                          {new URL(item.creditUrl).hostname}
-                        </a>
-                      </Text>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            ) : (
-              <Text size="sm" c="dimmed" ta="center" py="xl">
-                No soundboard credits to display.
-              </Text>
-            )}
-          </Tabs.Panel>
-        </div>
-      </Tabs>
+      {body}
     </Modal>
   );
 }

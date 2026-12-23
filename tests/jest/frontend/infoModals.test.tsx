@@ -22,6 +22,19 @@ function renderWithMantine(ui: React.ReactElement) {
   return render(<MantineProvider>{ui}</MantineProvider>);
 }
 
+function setViewport(mobile: boolean) {
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: query === '(max-width: 48em)' ? mobile : false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
 describe('InfoModal', () => {
   it('renders nothing when closed', () => {
     renderWithMantine(
@@ -174,5 +187,73 @@ describe('CreditsModal', () => {
     await waitFor(() => expect(mockApiFetch).toHaveBeenCalled());
     expect(screen.getByText('Sound Credits')).toBeTruthy();
     expect(screen.getByText('No background music credits to display.')).toBeTruthy();
+  });
+});
+
+describe('mobile viewport (max-width: 48em)', () => {
+  beforeEach(() => {
+    setViewport(true);
+    jest.clearAllMocks();
+    mockApiFetch.mockImplementation((path: string) => {
+      if (path === '/backgroundMusic') {
+        return Promise.resolve([
+          {
+            name: 'Calm Theme',
+            credit: '<b>Alice</b>',
+            creditUrl: 'https://sounds.example.com/alice',
+          },
+        ]);
+      }
+      if (path === '/ambianceSounds') {
+        return Promise.resolve([{ display_name: 'Rain', credit: 'Bob' }]);
+      }
+      if (path === '/soundboard') {
+        return Promise.resolve([]);
+      }
+      return Promise.resolve([]);
+    });
+  });
+
+  afterEach(() => {
+    setViewport(false);
+  });
+
+  it('InfoModal renders its content full-screen on mobile', () => {
+    renderWithMantine(
+      <InfoModal opened onClose={jest.fn()} title="Mobile title">
+        <div>mobile body</div>
+      </InfoModal>
+    );
+    expect(screen.getByText('Mobile title')).toBeTruthy();
+    expect(screen.getByText('mobile body')).toBeTruthy();
+  });
+
+  it('AboutModal and PrivacyModal render their content on mobile', () => {
+    renderWithMantine(<AboutModal opened onClose={jest.fn()} />);
+    expect(screen.getByText('About Le Chat Luthier')).toBeTruthy();
+    renderWithMantine(<PrivacyModal opened onClose={jest.fn()} />);
+    expect(screen.getByText('Privacy Policy')).toBeTruthy();
+  });
+
+  it('CreditsModal shows icon-only tabs (aria-label) and stacked credit entries on mobile', async () => {
+    renderWithMantine(<CreditsModal opened onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Calm Theme:')).toBeTruthy());
+    // tab labels are hidden on mobile but remain accessible via aria-label
+    expect(screen.queryByText('Background Music')).toBeNull();
+    const ambianceTab = screen.getByRole('tab', { name: 'Ambiance Sounds' });
+    fireEvent.click(ambianceTab);
+    expect(screen.getByText('Rain:')).toBeTruthy();
+    expect(screen.getByText('Bob')).toBeTruthy();
+    // source link still rendered without the desktop 210px indent
+    fireEvent.click(screen.getByRole('tab', { name: 'Background Music' }));
+    const source = screen.getByText('sounds.example.com').closest('a');
+    expect(source?.getAttribute('href')).toBe('https://sounds.example.com/alice');
+  });
+
+  it('CreditsModal shows the empty state on mobile', async () => {
+    renderWithMantine(<CreditsModal opened onClose={jest.fn()} />);
+    await waitFor(() => expect(mockApiFetch).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('tab', { name: 'Soundboard' }));
+    expect(screen.getByText('No soundboard credits to display.')).toBeTruthy();
   });
 });

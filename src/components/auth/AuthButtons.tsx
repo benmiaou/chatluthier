@@ -335,7 +335,7 @@ export function AuthButtons(): React.ReactElement {
 
   if (isSignedIn) {
     return (
-      <Menu withinPortal position="bottom-end">
+      <Menu withinPortal position="bottom-end" floatingStrategy="fixed">
         <Menu.Target>
           <Group gap="xs" style={{ cursor: 'pointer' }}>
             {userPicture ? (

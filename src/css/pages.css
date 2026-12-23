@@ -1,27 +1,7 @@
-header {
-  background-size: cover;
-  padding: 20px;
-  text-align: center;
-  position: relative;
-  color: var(--main-text);
-}
-
-nav {
-  position: fixed;
-  bottom: 0;
-  width: 100%;
-  background-color: var(--main-background-color);
-  display: flex;
-  justify-content: space-around;
-  padding: 10px 0;
-}
-
-nav a {
-  color: var(--main-text);
-  text-decoration: none;
-  padding: 10px;
-  display: block;
-}
+/* Legacy bare-element rules (header/nav/footer) removed: AppShell renders
+   real <header>/<footer> elements, and global element selectors distorted
+   the fixed header (20px padding squashed its 60px content box to 20px).
+   Style the AppShell sections via their components/props instead. */
 
 body,
 html {
@@ -62,13 +42,4 @@ h2 {
   gap: 15px;
   align-items: center;
   justify-content: center;
-}
-
-/* Footer styling */
-footer {
-  background-size: cover;
-  padding: 20px;
-  text-align: center;
-  position: relative;
-  color: var(--main-text);
 }

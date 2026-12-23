@@ -1,4 +1,5 @@
 import { Modal, ScrollArea } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import type React from 'react';
 
 interface InfoModalProps {
@@ -10,9 +11,31 @@ interface InfoModalProps {
 
 /**
  * Shared wrapper for long-form info pages (About, Privacy Policy, ...):
- * wide modal with a scrollable body.
+ * wide modal with a scrollable body on desktop, full-screen on mobile.
+ * Mobile uses dvh (not vh) so the browser address bar cannot push the
+ * content off-screen, and the 70% desktop width would be unreadably narrow.
  */
 export function InfoModal({ opened, onClose, title, children }: InfoModalProps): React.JSX.Element {
+  const isMobile = useMediaQuery('(max-width: 48em)');
+
+  if (isMobile) {
+    return (
+      <Modal
+        opened={opened}
+        onClose={onClose}
+        title={title}
+        fullScreen
+        styles={{
+          body: { padding: '0 0.75rem' },
+        }}
+      >
+        <ScrollArea style={{ height: 'calc(100dvh - 110px)' }}>
+          <div style={{ padding: '0 0.25rem' }}>{children}</div>
+        </ScrollArea>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       opened={opened}

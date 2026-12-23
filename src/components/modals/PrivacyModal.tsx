@@ -36,7 +36,7 @@ export function PrivacyModal({
       </Title>
       <Text mb="md" style={{ textAlign: 'justify', lineHeight: 1.7 }}>
         Your login exists for one reason: to sign you in and keep your custom sound sets tied to
-        your account. We don’t sell, share or profile anything — there’s hardly anything to share.
+        your account. We don’t sell, share or profile anything, there’s hardly anything to share.
       </Text>
 
       <Title order={2} mb="sm">
