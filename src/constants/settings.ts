@@ -8,6 +8,8 @@ export const SETTINGS = {
   BACKGROUND_MUSIC_HEIGHT: 85,
   // Taller strip on mobile (used by Home layout, BackgroundMusic and credit toasts)
   BACKGROUND_MUSIC_HEIGHT_MOBILE: 140,
+  // Compact single-line strip on mobile (used when a dedicated Background tab exists)
+  BACKGROUND_MUSIC_HEIGHT_MOBILE_COMPACT: 52,
   // Additional padding for elements that need to avoid overlapping the header
   HEADER_PADDING: 20,
   // Fixed height reserved for the credit banner between the top bar and the

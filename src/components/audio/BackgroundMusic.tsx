@@ -33,6 +33,7 @@ import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
 interface BackgroundMusicProps {
   userId?: string | null;
   isAdmin?: boolean;
+  variant?: 'full' | 'compact';
 }
 
 const CATEGORIES: { value: BackgroundMusicCategory; label: string }[] = [
@@ -44,6 +45,7 @@ const CATEGORIES: { value: BackgroundMusicCategory; label: string }[] = [
 
 export function BackgroundMusic({
   userId = null,
+  variant = 'full',
 }: Readonly<BackgroundMusicProps>): React.JSX.Element {
   const isMobile = useMediaQuery('(max-width: 48em)');
   const { send, addMessageHandler, sessionId } = useSocketContext();
@@ -378,6 +380,101 @@ export function BackgroundMusic({
     },
     [seekTo, userInteracted]
   );
+
+  // Compact single-line variant for mobile (used alongside a dedicated Background tab)
+  if (variant === 'compact' && isMobile) {
+    return (
+      <>
+        <Box
+          px="xs"
+          h={SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_COMPACT}
+          style={{
+            height: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_COMPACT,
+            minHeight: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_COMPACT,
+            maxHeight: SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_COMPACT,
+            overflow: 'hidden',
+            display: 'flex',
+            alignItems: 'center',
+          }}
+        >
+          <Group gap="xs" wrap="nowrap" w="100%" align="center">
+            <ActionIcon
+              size="sm"
+              variant="subtle"
+              onClick={handlePlayCurrentSound}
+              disabled={!currentSound || (isPlaying && !autoplayBlocked)}
+            >
+              <IconPlayerPlay size={16} />
+            </ActionIcon>
+            <ActionIcon size="sm" variant="subtle" onClick={handleStop} disabled={!isPlaying}>
+              <IconPlayerStop size={16} />
+            </ActionIcon>
+            <ActionIcon size="sm" variant="subtle" onClick={handleNext} disabled={!isPlaying}>
+              <IconPlayerSkipForward size={16} />
+            </ActionIcon>
+            <Text
+              size="xs"
+              c="dimmed"
+              truncate
+              style={{ flex: '0 1 auto', maxWidth: 120 }}
+              className="background-music-track-title"
+            >
+              {currentSound?.name ?? currentSound?.filename ?? 'No track'}
+            </Text>
+            <Box
+              style={{ cursor: 'pointer', flex: 1, minWidth: 60 }}
+              onClick={handleSeek}
+              className="background-music-progress-wrap"
+            >
+              <Progress value={progress} size="sm" radius="xs" color="maroon" />
+            </Box>
+            <Group gap={4} wrap="nowrap">
+              <IconVolume size={14} color="var(--mantine-color-dimmed)" />
+              <Slider
+                size="xs"
+                w={50}
+                min={0}
+                max={1}
+                step={0.01}
+                value={volume}
+                onChange={handleVolumeChange}
+              />
+            </Group>
+          </Group>
+        </Box>
+
+        {/* Autoplay Permission Modal */}
+        <Modal
+          opened={modalOpened}
+          onClose={close}
+          title="Playback Permission Required"
+          centered
+          withCloseButton={false}
+        >
+          <Stack gap="md">
+            <Text size="sm">
+              The browser blocked automatic playback. Please click &quot;Allow Playback&quot; to
+              enable background music.
+            </Text>
+            <Group justify="flex-end" gap="sm">
+              <Button
+                variant="default"
+                onClick={() => {
+                  close();
+                  setAutoplayBlocked(false);
+                }}
+              >
+                Not Now
+              </Button>
+              <Button variant="filled" onClick={handlePlayCurrentSound}>
+                Allow Audio
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+      </>
+    );
+  }
 
   return (
     <>
