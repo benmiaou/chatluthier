@@ -28,6 +28,10 @@ html {
   height: 100%;
   margin: 0;
   padding: 0;
+  /* No page-level scroll: only the active panel scrolls internally
+     (ScrollArea / overflow auto). Prevents layout overflow from creating
+     a page scrollbar, especially on mobile. */
+  overflow: hidden;
   font-family: var(--fontfamilly);
   background-color: var(--main-background-color-secondary);
   color: var(--main-text);
@@ -35,6 +39,7 @@ html {
 
 #root {
   height: 100%;
+  overflow: hidden;
 }
 
 a {

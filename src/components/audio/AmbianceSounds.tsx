@@ -201,13 +201,11 @@ export function AmbianceSounds({
         overflow: 'hidden',
       }}
     >
-      <Group justify="space-between" align="center" wrap="wrap" px="xs" mt="xs">
-        <Stack gap={2}>
-          <Text fw={700} size="sm" tt="uppercase" c="dimmed">
-            Ambiance Sounds
-          </Text>
-        </Stack>
-        <Group gap="xs" wrap="wrap">
+      <Group justify="space-between" align="center" wrap="nowrap" px="xs" mt={isMobile ? 4 : 'xs'}>
+        <Text fw={700} size="sm" tt="uppercase" c="dimmed">
+          Ambiance Sounds
+        </Text>
+        <Group gap="xs" wrap="nowrap">
           <Badge size="sm" variant="light" color="gray">
             {bars.length} {bars.length !== 1 ? ' ambiance sounds' : ' ambiance sound'}
           </Badge>
@@ -218,6 +216,64 @@ export function AmbianceSounds({
           )}
         </Group>
       </Group>
+
+      {/* Mobile: all controls on a single line at the top of the panel, the
+          sound list takes all the available space below */}
+      {isMobile && (
+        <Box bg="dark.8" px="xs" py={4}>
+          <Group gap={4} wrap="nowrap" style={{ overflowX: 'auto' }}>
+            {contexts.length > 1 && (
+              <CustomCombobox
+                value={context}
+                onChange={(v) => setContext(v ?? 'All')}
+                data={contexts}
+                placeholder="Context"
+                size="compact-xs"
+              />
+            )}
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              onClick={handleReset}
+              px={6}
+              aria-label="Reset"
+            >
+              <IconRefresh size={14} />
+            </Button>
+            {userId && (
+              <>
+                <TextInput
+                  size="xs"
+                  placeholder="Preset name"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.currentTarget.value)}
+                  style={{ width: 100, flexShrink: 0 }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
+                />
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  onClick={handleSavePreset}
+                  disabled={!presetName.trim()}
+                  px={6}
+                  aria-label="Save preset"
+                >
+                  <IconDeviceFloppy size={14} />
+                </Button>
+                {presetNames.length > 0 && (
+                  <CustomCombobox
+                    value=""
+                    onChange={handleApplyPreset}
+                    data={presetNames}
+                    placeholder="Load"
+                    size="compact-xs"
+                  />
+                )}
+              </>
+            )}
+          </Group>
+        </Box>
+      )}
 
       <ScrollArea px={10} pb={5} style={{ flex: 1 }} type="auto">
         {bars.length === 0 && (
@@ -242,58 +298,61 @@ export function AmbianceSounds({
           </div>
         </DndProvider>
       </ScrollArea>
-      <Box bg="dark.8" p="xs">
-        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-          <Group gap="xs" wrap="wrap">
-            {contexts.length > 1 && (
-              <CustomCombobox
-                value={context}
-                onChange={(v) => setContext(v ?? 'All')}
-                data={contexts}
-                placeholder="Context"
-              />
-            )}
-            <Button
-              size="xs"
-              variant="subtle"
-              leftSection={<IconRefresh size={14} />}
-              onClick={handleReset}
-            >
-              Reset
-            </Button>
-          </Group>
 
-          {userId && (
-            <Group gap="xs" wrap="wrap" className="ambiance-preset-controls">
-              <TextInput
-                size="xs"
-                placeholder="Preset name"
-                value={presetName}
-                onChange={(e) => setPresetName(e.currentTarget.value)}
-                className="ambiance-preset-input"
-                onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
-              />
-              <Button
-                size="xs"
-                variant="default"
-                leftSection={<IconDeviceFloppy size={14} />}
-                onClick={handleSavePreset}
-                disabled={!presetName.trim()}
-              >
-                Save
-              </Button>
-              {presetNames.length > 0 && (
+      {!isMobile && (
+        <Box bg="dark.8" p="xs">
+          <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+            <Group gap="xs" wrap="wrap">
+              {contexts.length > 1 && (
                 <CustomCombobox
-                  value=""
-                  onChange={handleApplyPreset}
-                  data={presetNames}
-                  placeholder="Load preset..."
+                  value={context}
+                  onChange={(v) => setContext(v ?? 'All')}
+                  data={contexts}
+                  placeholder="Context"
                 />
               )}
+              <Button
+                size="xs"
+                variant="subtle"
+                leftSection={<IconRefresh size={14} />}
+                onClick={handleReset}
+              >
+                Reset
+              </Button>
             </Group>
-          )}
-        </Group>
-      </Box>
+
+            {userId && (
+              <Group gap="xs" wrap="wrap" className="ambiance-preset-controls">
+                <TextInput
+                  size="xs"
+                  placeholder="Preset name"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.currentTarget.value)}
+                  className="ambiance-preset-input"
+                  onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
+                />
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconDeviceFloppy size={14} />}
+                  onClick={handleSavePreset}
+                  disabled={!presetName.trim()}
+                >
+                  Save
+                </Button>
+                {presetNames.length > 0 && (
+                  <CustomCombobox
+                    value=""
+                    onChange={handleApplyPreset}
+                    data={presetNames}
+                    placeholder="Load preset..."
+                  />
+                )}
+              </Group>
+            )}
+          </Group>
+        </Box>
+      )}
     </Stack>
   );
 }

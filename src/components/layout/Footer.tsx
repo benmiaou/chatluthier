@@ -1,7 +1,7 @@
 import { Anchor, Group, Text } from '@mantine/core';
 import { IconCoffee } from '@tabler/icons-react';
 
-import { useDisclosure } from '@mantine/hooks';
+import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 
 import React from 'react';
 
@@ -18,16 +18,28 @@ export function AppFooter(): React.ReactElement {
 
   const [aboutOpened, { open: openAbout, close: closeAbout }] = useDisclosure(false);
 
+  // Keep the footer on a single line within the reserved FOOTER_HEIGHT on
+  // mobile: tighter padding/gaps and no wrapping (links would otherwise wrap
+  // to two lines and overflow the AppShell footer, causing page scroll).
+  const isMobile = useMediaQuery('(max-width: 48em)');
+
   return (
     <>
-      <Group p="xs" justify="space-between" gap="sm" wrap="wrap">
-        {/* Left zone: copyright (hidden on very small screens to save space) */}
-        <Text size="xs" c="dimmed" hiddenFrom="xs">
+      <Group
+        p={isMobile ? 4 : 'xs'}
+        justify="space-between"
+        gap="sm"
+        wrap="nowrap"
+        style={{ overflow: 'hidden' }}
+      >
+        {/* Left zone: copyright (desktop only — hiddenFrom="xs" was showing it
+            on small mobile screens only, the opposite of the intent) */}
+        <Text size="xs" c="dimmed" visibleFrom="sm">
           © {new Date().getFullYear()} Le Chat Luthier
         </Text>
 
         {/* Right zone: links */}
-        <Group gap="lg" wrap="wrap" justify="flex-end">
+        <Group gap={isMobile ? 'sm' : 'lg'} wrap="nowrap" justify="flex-end">
           <Anchor size="xs" c="dimmed" onClick={openPrivacy} style={{ cursor: 'pointer' }}>
             Privacy Policy
           </Anchor>

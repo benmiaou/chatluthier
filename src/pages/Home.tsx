@@ -44,34 +44,11 @@ export function Home(): React.ReactElement {
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            padding: 8,
+            padding: 4,
           }}
         >
-          <Tabs.List
-            grow
-            style={{
-              position: 'sticky',
-              top: 0,
-              zIndex: 1,
-              background: 'var(--mantine-color-dark-9)',
-              paddingBottom: 4,
-            }}
-          >
-            <Tabs.Tab value="soundboard" aria-label="Soundboard">
-              <IconMusic size={16} />
-            </Tabs.Tab>
-            <Tabs.Tab value="ambiance" aria-label="Ambiance">
-              <IconWind size={16} />
-            </Tabs.Tab>
-            <Tabs.Tab value="session" aria-label="Session">
-              <IconUsersGroup size={16} />
-            </Tabs.Tab>
-            <Tabs.Tab value="background" aria-label="Background Music">
-              <IconPlaylist size={16} />
-            </Tabs.Tab>
-          </Tabs.List>
-
-          <Box style={{ flex: 1, minHeight: 0, overflow: 'hidden', paddingTop: 8 }}>
+          {/* Active panel first: it takes all the available space */}
+          <Box style={{ flex: 1, minHeight: 0, overflow: 'hidden', paddingBottom: 4 }}>
             <Tabs.Panel value="soundboard" style={{ height: '100%' }}>
               <Box style={{ height: '100%', overflow: 'hidden' }}>{soundboard}</Box>
             </Tabs.Panel>
@@ -90,6 +67,28 @@ export function Home(): React.ReactElement {
               <Box style={{ height: '100%', overflow: 'auto' }}>{backgroundMusicFull}</Box>
             </Tabs.Panel>
           </Box>
+
+          {/* Bottom navigation: tab bar pinned at the bottom on mobile */}
+          <Tabs.List
+            grow
+            style={{
+              background: 'var(--mantine-color-dark-9)',
+              paddingTop: 2,
+            }}
+          >
+            <Tabs.Tab value="soundboard" aria-label="Soundboard" size="xs" p={4}>
+              <IconMusic size={16} />
+            </Tabs.Tab>
+            <Tabs.Tab value="ambiance" aria-label="Ambiance" size="xs" p={4}>
+              <IconWind size={16} />
+            </Tabs.Tab>
+            <Tabs.Tab value="session" aria-label="Session" size="xs" p={4}>
+              <IconUsersGroup size={16} />
+            </Tabs.Tab>
+            <Tabs.Tab value="background" aria-label="Background Music" size="xs" p={4}>
+              <IconPlaylist size={16} />
+            </Tabs.Tab>
+          </Tabs.List>
         </Tabs>
         {backgroundMusicCompact}
       </>
