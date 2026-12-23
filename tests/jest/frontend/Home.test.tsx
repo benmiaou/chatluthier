@@ -5,6 +5,7 @@
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import type React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { Home } from '../../../src/pages/Home';
 import { useAuthContext } from '../../../src/contexts/AuthContext';
@@ -24,13 +25,32 @@ jest.mock('../../../src/components/audio/Soundboard', () => ({
   ),
 }));
 jest.mock('../../../src/components/audio/BackgroundMusic', () => ({
-  BackgroundMusic: ({ userId, isAdmin }: { userId?: string | null; isAdmin?: boolean }) => (
+  BackgroundMusic: ({ variant }: { variant?: string }) => (
+    <div data-testid="panel-bgmusic" data-variant={variant ?? 'full'} />
+  ),
+}));
+
+// The provider owns userId/isAdmin forwarding and the shared playback state;
+// mock it as a pass-through that exposes the forwarded props for assertions.
+jest.mock('../../../src/contexts/BackgroundMusicContext', () => ({
+  BackgroundMusicProvider: ({
+    children,
+    userId,
+    isAdmin,
+  }: {
+    children: React.ReactNode;
+    userId?: string | null;
+    isAdmin?: boolean;
+  }) => (
     <div
-      data-testid="panel-bgmusic"
+      data-testid="bgmusic-provider"
       data-user={userId ?? ''}
       data-admin={String(Boolean(isAdmin))}
-    />
+    >
+      {children}
+    </div>
   ),
+  useBackgroundMusicContext: () => null,
 }));
 jest.mock('../../../src/components/session/SessionManager', () => ({
   SessionManager: () => <div data-testid="panel-session" />,
@@ -81,24 +101,24 @@ describe('Home page', () => {
       renderHome();
       expect(screen.getByTestId('panel-soundboard').getAttribute('data-user')).toBe('user-42');
       expect(screen.getByTestId('panel-ambiance').getAttribute('data-user')).toBe('user-42');
-      expect(screen.getByTestId('panel-bgmusic').getAttribute('data-user')).toBe('user-42');
-      expect(screen.getByTestId('panel-bgmusic').getAttribute('data-admin')).toBe('true');
+      expect(screen.getByTestId('bgmusic-provider').getAttribute('data-user')).toBe('user-42');
+      expect(screen.getByTestId('bgmusic-provider').getAttribute('data-admin')).toBe('true');
     });
   });
 
   describe('mobile layout', () => {
     beforeEach(() => setViewport(true));
 
-    it('renders four tabs and shows the ambiance panel by default', () => {
+    it('renders three tabs and shows the ambiance panel by default', () => {
       renderHome();
       expect(screen.getByRole('tab', { name: 'Soundboard' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Ambiance' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Session' })).toBeTruthy();
-      expect(screen.getByRole('tab', { name: 'Background Music' })).toBeTruthy();
+      // No dedicated Background tab: the 3-line bar above the tabs hosts the controls
+      expect(screen.queryByRole('tab', { name: 'Background Music' })).toBeNull();
       expect(screen.getByTestId('panel-ambiance')).toBeVisible();
       expect(screen.getByTestId('panel-soundboard')).not.toBeVisible();
-      // Two instances on mobile: compact bar at the bottom + full panel in the Background tab
-      expect(screen.getAllByTestId('panel-bgmusic')).toHaveLength(2);
+      expect(screen.getAllByTestId('panel-bgmusic')).toHaveLength(1);
     });
 
     it('switches panels when a tab is clicked', () => {
@@ -120,7 +140,7 @@ describe('Home page', () => {
       mockUseAuthContext.mockReturnValue({ userId: null, isAdmin: false });
       renderHome();
       expect(screen.getByTestId('panel-soundboard').getAttribute('data-user')).toBe('');
-      expect(screen.getByTestId('panel-bgmusic').getAttribute('data-admin')).toBe('false');
+      expect(screen.getByTestId('bgmusic-provider').getAttribute('data-admin')).toBe('false');
     });
   });
 });

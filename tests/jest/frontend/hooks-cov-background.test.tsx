@@ -563,7 +563,7 @@ describe('useBackgroundMusic — playCategory / next / stop', () => {
     (Math.random as jest.Mock).mockRestore();
   });
 
-  it('stop() stops the player, clears state and progress', async () => {
+  it('stop() stops the player and progress but keeps the current selection for direct restart', async () => {
     const { result } = await renderLoaded(null);
     await act(async () => {
       await result.current.playSpecificSound(soundA);
@@ -574,7 +574,8 @@ describe('useBackgroundMusic — playCategory / next / stop', () => {
     });
     expect(mockPlayerStop).toHaveBeenCalledTimes(1);
     expect(result.current.isPlaying).toBe(false);
-    expect(result.current.currentSound).toBeNull();
+    // Selection is kept so playback can be restarted directly after stop
+    expect(result.current.currentSound).toEqual(soundA);
     expect(result.current.progress).toBe(0);
   });
 });

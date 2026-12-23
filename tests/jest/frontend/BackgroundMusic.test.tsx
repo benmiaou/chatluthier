@@ -65,6 +65,8 @@ interface MockHookState {
   playSpecificSound: jest.Mock<Promise<void>, [Sound, (number | undefined)?]>;
   next: jest.Mock<void, []>;
   stop: jest.Mock<void, []>;
+  pause: jest.Mock<void, []>;
+  resume: jest.Mock<Promise<void>, []>;
   setVolume: jest.Mock<void, [number]>;
   seekTo: jest.Mock<void, [number]>;
   getCurrentTime: jest.Mock<number, []>;
@@ -84,6 +86,8 @@ const mockHookState: MockHookState = {
   playSpecificSound: jest.fn(async (_s: Sound, _t?: number) => {}),
   next: jest.fn(),
   stop: jest.fn(),
+  pause: jest.fn(),
+  resume: jest.fn(async () => {}),
   setVolume: jest.fn(),
   seekTo: jest.fn(),
   getCurrentTime: jest.fn(() => 12.5),
@@ -400,22 +404,23 @@ describe('transport controls', () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it('play button plays the current sound and claims leadership; disabled while playing without autoplay block', () => {
+  it('play/pause button toggles: resumes the current sound and claims leadership, pauses while playing', () => {
     setHook({ sounds: allSounds, currentSound: calmNature, isPlaying: false });
     const { container, rerenderUi } = renderBg();
 
     const playBtn = iconButton(container, 'player-play');
     expect(playBtn).toBeEnabled();
     fireEvent.click(playBtn);
-    fireEvent.click(playBtn); // second click: userInteracted already true
-    expect(mockHookState.playSpecificSound).toHaveBeenCalledWith(calmNature);
-    expect(mockHookState.playSpecificSound).toHaveBeenCalledTimes(2);
+    expect(mockHookState.resume).toHaveBeenCalledTimes(1);
     expect(mockSend).toHaveBeenCalledWith({ type: 'setLeader', id: 'sess-1' });
 
-    // isPlaying && !autoplayBlocked → disabled
+    // While playing the icon switches to pause and clicking pauses playback
     setHook({ isPlaying: true });
     rerenderUi();
-    expect(iconButton(container, 'player-play')).toBeDisabled();
+    const pauseBtn = iconButton(container, 'player-pause');
+    expect(pauseBtn).toBeEnabled();
+    fireEvent.click(pauseBtn);
+    expect(mockHookState.pause).toHaveBeenCalledTimes(1);
   });
 
   it('stop button stops playback and broadcasts backgroundMusicStop in a session (no broadcast without session)', () => {

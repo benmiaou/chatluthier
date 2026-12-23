@@ -206,9 +206,13 @@ export function AmbianceSounds({
           Ambiance Sounds
         </Text>
         <Group gap="xs" wrap="nowrap">
-          <Badge size="sm" variant="light" color="gray">
-            {bars.length} {bars.length !== 1 ? ' ambiance sounds' : ' ambiance sound'}
-          </Badge>
+          {/* Count badge hidden on mobile to save space — the title already
+              says what the panel is */}
+          {!isMobile && (
+            <Badge size="sm" variant="light" color="gray">
+              {bars.length} {bars.length !== 1 ? ' ambiance sounds' : ' ambiance sound'}
+            </Badge>
+          )}
           {dragEnabled && (
             <Badge size="sm" variant="light" color="teal">
               Drag enabled

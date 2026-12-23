@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Stack, Tabs } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconWind, IconUsersGroup, IconMusic, IconPlaylist } from '@tabler/icons-react';
+import { IconWind, IconUsersGroup, IconMusic } from '@tabler/icons-react';
 import { AmbianceSounds } from '../components/audio/AmbianceSounds';
 import { Soundboard } from '../components/audio/Soundboard';
 import { SessionManager } from '../components/session/SessionManager';
@@ -9,14 +9,15 @@ import { CreditFeed } from '../components/layout/CreditFeed';
 import { useAuthContext } from '../contexts/AuthContext';
 import { SETTINGS } from '../constants/settings';
 import { BackgroundMusic } from '../components/audio/BackgroundMusic';
+import { BackgroundMusicProvider } from '../contexts/BackgroundMusicContext';
 
 export function Home(): React.ReactElement {
   const { userId, isAdmin } = useAuthContext();
   const isMobile = useMediaQuery('(max-width: 48em)');
-  // On mobile the background music strip is compact (single line) since a
-  // dedicated "Background" tab hosts the full controls.
+  // On mobile the background music bar hosts all controls (3 lines: credit,
+  // transport, categories) — no dedicated tab needed.
   const bgMusicHeight = isMobile
-    ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_COMPACT
+    ? SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_BAR
     : SETTINGS.BACKGROUND_MUSIC_HEIGHT;
   // On mobile the credit banner height is always reserved between the top bar
   // and the tabs, so the layout never jumps when a credit appears/disappears.
@@ -29,15 +30,17 @@ export function Home(): React.ReactElement {
   const soundboard = <Soundboard userId={userId} />;
   const ambiance = <AmbianceSounds userId={userId} />;
   const session = <SessionManager />;
-  const backgroundMusicFull = <BackgroundMusic userId={userId} isAdmin={isAdmin} variant="full" />;
-  const backgroundMusicCompact = (
-    <BackgroundMusic userId={userId} isAdmin={isAdmin} variant="compact" />
-  );
+  // Views read the shared playback state from BackgroundMusicProvider.
+  // Mobile uses the 3-line bar only; desktop uses the full strip.
+  const backgroundMusicFull = <BackgroundMusic variant="full" />;
+  const backgroundMusicCompact = <BackgroundMusic variant="compact" />;
 
   if (isMobile) {
     return (
-      <>
+      <BackgroundMusicProvider userId={userId} isAdmin={isAdmin}>
         <CreditFeed variant="mobile" />
+        {/* Compact background music bar at the top on mobile, under the credits */}
+        {backgroundMusicCompact}
         <Tabs
           defaultValue="ambiance"
           variant="pills"
@@ -49,8 +52,27 @@ export function Home(): React.ReactElement {
             padding: 4,
           }}
         >
-          {/* Active panel first: it takes all the available space */}
-          <Box style={{ flex: 1, minHeight: 0, overflow: 'hidden', paddingBottom: 4 }}>
+          {/* Tab bar on top on mobile */}
+          <Tabs.List
+            grow
+            style={{
+              background: 'var(--mantine-color-dark-9)',
+              paddingBottom: 2,
+            }}
+          >
+            <Tabs.Tab value="soundboard" aria-label="Soundboard" size="xs" p={4}>
+              <IconMusic size={16} />
+            </Tabs.Tab>
+            <Tabs.Tab value="ambiance" aria-label="Ambiance" size="xs" p={4}>
+              <IconWind size={16} />
+            </Tabs.Tab>
+            <Tabs.Tab value="session" aria-label="Session" size="xs" p={4}>
+              <IconUsersGroup size={16} />
+            </Tabs.Tab>
+          </Tabs.List>
+
+          {/* Active panel: takes all the remaining space */}
+          <Box style={{ flex: 1, minHeight: 0, overflow: 'hidden', paddingTop: 4 }}>
             <Tabs.Panel value="soundboard" style={{ height: '100%' }}>
               <Box style={{ height: '100%', overflow: 'hidden' }}>{soundboard}</Box>
             </Tabs.Panel>
@@ -64,41 +86,14 @@ export function Home(): React.ReactElement {
                 {session}
               </Box>
             </Tabs.Panel>
-
-            <Tabs.Panel value="background" style={{ height: '100%' }}>
-              <Box style={{ height: '100%', overflow: 'auto' }}>{backgroundMusicFull}</Box>
-            </Tabs.Panel>
           </Box>
-
-          {/* Bottom navigation: tab bar pinned at the bottom on mobile */}
-          <Tabs.List
-            grow
-            style={{
-              background: 'var(--mantine-color-dark-9)',
-              paddingTop: 2,
-            }}
-          >
-            <Tabs.Tab value="soundboard" aria-label="Soundboard" size="xs" p={4}>
-              <IconMusic size={16} />
-            </Tabs.Tab>
-            <Tabs.Tab value="ambiance" aria-label="Ambiance" size="xs" p={4}>
-              <IconWind size={16} />
-            </Tabs.Tab>
-            <Tabs.Tab value="session" aria-label="Session" size="xs" p={4}>
-              <IconUsersGroup size={16} />
-            </Tabs.Tab>
-            <Tabs.Tab value="background" aria-label="Background Music" size="xs" p={4}>
-              <IconPlaylist size={16} />
-            </Tabs.Tab>
-          </Tabs.List>
         </Tabs>
-        {backgroundMusicCompact}
-      </>
+      </BackgroundMusicProvider>
     );
   }
 
   return (
-    <>
+    <BackgroundMusicProvider userId={userId} isAdmin={isAdmin}>
       <div
         style={{
           height: contentHeight,
@@ -119,6 +114,6 @@ export function Home(): React.ReactElement {
         </Stack>
       </div>
       {backgroundMusicFull}
-    </>
+    </BackgroundMusicProvider>
   );
 }

@@ -27,6 +27,8 @@ interface BackgroundMusicHook {
   playSpecificSound: (sound: Sound, startTime?: number) => Promise<void>;
   next: () => void;
   stop: () => void;
+  pause: () => void;
+  resume: () => Promise<void>;
   setVolume: (volume: number) => void;
   handleSetVolume: (volume: number) => void;
   seekTo: (time: number) => void;
@@ -107,12 +109,14 @@ export function useBackgroundMusic(
     }, 500);
   };
 
-  const stopProgressTracking = () => {
+  const stopProgressTracking = (resetProgress = true) => {
     if (progressIntervalRef.current) {
       clearInterval(progressIntervalRef.current);
     }
     progressIntervalRef.current = null;
-    setProgress(0);
+    if (resetProgress) {
+      setProgress(0);
+    }
   };
 
   // Play a specific sound
@@ -275,9 +279,40 @@ export function useBackgroundMusic(
   const stop = useCallback(() => {
     playerRef.current.stop();
     setIsPlaying(false);
-    setCurrentSound(null);
+    // Keep currentSound selected so playback can be restarted directly
+    // (AudioPlayer.stop rewinds to 0 but keeps the loaded src).
     stopProgressTracking();
   }, []);
+
+  const pause = useCallback(() => {
+    playerRef.current.pause();
+    setIsPlaying(false);
+    // Keep the progress value so resume continues where playback stopped
+    stopProgressTracking(false);
+  }, []);
+
+  const resume = useCallback(async () => {
+    if (!currentSound) {
+      return;
+    }
+    const el = playerRef.current.getElement();
+    const loadedFile = decodeURIComponent(el.src.split('/').pop() ?? '');
+    if (el.src && loadedFile === currentSound.filename) {
+      // Same track already loaded: resume where we were (pause) or from the
+      // beginning (stop rewinds currentTime but keeps the src).
+      try {
+        await el.play();
+        setIsPlaying(true);
+        startProgressTracking();
+      } catch (error) {
+        handleError(error, 'useBackgroundMusic.resume');
+        setIsPlaying(false);
+      }
+      return;
+    }
+    // Nothing loaded for this track yet: start it from the beginning
+    await playSpecificSound(currentSound);
+  }, [currentSound, playSpecificSound]);
 
   const handleSetVolume = useCallback((v: number) => {
     setVolume(v);
@@ -401,6 +436,8 @@ export function useBackgroundMusic(
     playSpecificSound,
     next,
     stop,
+    pause,
+    resume,
     setVolume: handleSetVolume,
     handleSetVolume,
     seekTo,
