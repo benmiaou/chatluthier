@@ -36,17 +36,11 @@ jest.mock('../../../src/contexts/BackgroundMusicContext', () => ({
   BackgroundMusicProvider: ({
     children,
     userId,
-    isAdmin,
   }: {
     children: React.ReactNode;
     userId?: string | null;
-    isAdmin?: boolean;
   }) => (
-    <div
-      data-testid="bgmusic-provider"
-      data-user={userId ?? ''}
-      data-admin={String(Boolean(isAdmin))}
-    >
+    <div data-testid="bgmusic-provider" data-user={userId ?? ''}>
       {children}
     </div>
   ),
@@ -97,12 +91,11 @@ describe('Home page', () => {
       expect(screen.queryByRole('tab')).toBeNull();
     });
 
-    it('forwards userId to audio panels and userId/isAdmin to background music', () => {
+    it('forwards userId to audio panels and to the background music provider', () => {
       renderHome();
       expect(screen.getByTestId('panel-soundboard').getAttribute('data-user')).toBe('user-42');
       expect(screen.getByTestId('panel-ambiance').getAttribute('data-user')).toBe('user-42');
       expect(screen.getByTestId('bgmusic-provider').getAttribute('data-user')).toBe('user-42');
-      expect(screen.getByTestId('bgmusic-provider').getAttribute('data-admin')).toBe('true');
     });
   });
 
@@ -140,7 +133,7 @@ describe('Home page', () => {
       mockUseAuthContext.mockReturnValue({ userId: null, isAdmin: false });
       renderHome();
       expect(screen.getByTestId('panel-soundboard').getAttribute('data-user')).toBe('');
-      expect(screen.getByTestId('bgmusic-provider').getAttribute('data-admin')).toBe('false');
+      expect(screen.getByTestId('bgmusic-provider').getAttribute('data-user')).toBe('');
     });
   });
 });

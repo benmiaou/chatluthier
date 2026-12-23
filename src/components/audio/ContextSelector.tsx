@@ -42,7 +42,7 @@ export function ContextSelector({
       }
     };
 
-    fetchContexts();
+    fetchContexts().catch(() => {});
   }, [safeCategory]);
 
   // All known contexts (from server + user + already selected), deduplicated

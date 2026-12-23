@@ -62,8 +62,8 @@ const mockAmbiance = {
   reset: jest.fn(),
   getStatus: jest.fn((): Record<string, number> => ({ 'rain.mp3': 0.3 })),
   applyStatus: jest.fn(),
-  loadPresets: jest.fn(),
-  savePreset: jest.fn(),
+  loadPresets: jest.fn().mockResolvedValue(undefined),
+  savePreset: jest.fn().mockResolvedValue(undefined),
   deletePreset: jest.fn(),
   applyPreset: jest.fn(),
 };

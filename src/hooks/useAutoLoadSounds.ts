@@ -10,7 +10,7 @@ export function useAutoLoadSounds(loadSounds: () => Promise<void>): void {
     const load = async () => {
       await loadSounds();
     };
-    load();
+    load().catch(() => {});
   }, [loadSounds]);
 
   useEffect(() => {

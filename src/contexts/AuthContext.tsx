@@ -25,7 +25,7 @@ interface AuthContextValue extends AuthState {
   isSignedIn: boolean;
   userName: string | null;
   userPicture: string | null; // Add this line
-  signOut: () => Promise<void>;
+  signOut: () => void;
   loginWithPseudo: (pseudo: string, password: string, rememberMe?: boolean) => Promise<void>;
   registerWithPseudo: (
     pseudo: string,
@@ -54,7 +54,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
     token: null,
   });
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(() => {
     // Clear pseudo from localStorage
     localStorage.removeItem('userPseudo');
     setAuth({
@@ -98,7 +98,9 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
               token: null,
             });
           }
-        } catch (_sessionErr) {
+        } catch {
+          // Session check error is intentionally swallowed here: an expired or
+          // invalid token is the expected case, so we fall back to refresh below.
           // If session check fails, try to refresh the token
           try {
             await apiFetch(EP.refreshToken, { method: 'POST' });
@@ -123,7 +125,9 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
                 token: null,
               });
             }
-          } catch (_refreshErr) {
+          } catch {
+            // Refresh error is intentionally swallowed: it means the session is
+            // no longer valid, so we clean up and sign out instead of throwing.
             // No localStorage fallback: auth state must come from the server
             // (a client-stored isAdmin/userId would be spoofable). Clean up any
             // legacy "persistentUser" key left by older versions.
@@ -137,7 +141,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
     // Add a small delay to ensure page is fully loaded before checking session
     const sessionTimeout = setTimeout(() => {
-      checkSession();
+      checkSession().catch(() => {});
     }, 1000); // 500ms delay
 
     return () => {

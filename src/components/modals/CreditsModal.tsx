@@ -2,10 +2,8 @@ import { Modal, Stack, Text, Group, Tabs, rem } from '@mantine/core';
 import { apiFetch } from '../../services/api';
 import { EP } from '../../services/endpoints';
 
-import { useEffect, useState } from 'react';
-
 import { IconMusic, IconCloud, IconSpeakerphone } from '@tabler/icons-react';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
 
 interface CreditsModalProps {
@@ -84,7 +82,7 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
       }
     };
 
-    fetchAll();
+    fetchAll().catch(() => {});
   }, [opened]);
 
   const byCategory = credits.reduce<Record<string, CreditEntry[]>>(

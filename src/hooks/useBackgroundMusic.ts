@@ -59,7 +59,6 @@ export function useBackgroundMusic(
   const [progress, setProgress] = useState(0);
   const [context, setContext] = useState('All');
   const [userInteracted, setUserInteracted] = useState(false);
-  const [_audioInitialized, _setAudioInitialized] = useState(false);
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const currentCategoryRef = useRef<BackgroundMusicCategory | null>(null);
   const onTrackEndedRef = useRef(onTrackEnded);
@@ -88,7 +87,9 @@ export function useBackgroundMusic(
     try {
       const merged = await fetchMergedSounds(userId, EP.backgroundMusic);
       setSounds(merged);
-      precacheAudio(merged.filter((s) => s.filename).map((s) => `${ASSET_PREFIX}${s.filename}`));
+      precacheAudio(
+        merged.filter((s) => s.filename).map((s) => `${ASSET_PREFIX}${s.filename}`)
+      ).catch(() => {});
     } catch (error) {
       handleError(error, 'useBackgroundMusic.loadSounds');
     }

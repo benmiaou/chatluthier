@@ -118,7 +118,7 @@ describe('AppHeader burger menu regression', () => {
     fireEvent.click(burger);
     await screen.findByRole('menu');
     await sleep(400);
-    expect(screen.queryByRole('menu')).not.toBeNull();
+    expect(screen.getByRole('menu')).toBeTruthy();
     expect(burger.getAttribute('aria-expanded')).toBe('true');
 
     // toggling closed still works
@@ -130,7 +130,7 @@ describe('AppHeader burger menu regression', () => {
     fireEvent.click(burger);
     await screen.findByRole('menu');
     await sleep(400);
-    expect(screen.queryByRole('menu')).not.toBeNull();
+    expect(screen.getByRole('menu')).toBeTruthy();
   });
 
   it('clicking outside closes the menu', async () => {

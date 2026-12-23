@@ -12,7 +12,7 @@ import { BackgroundMusic } from '../components/audio/BackgroundMusic';
 import { BackgroundMusicProvider } from '../contexts/BackgroundMusicContext';
 
 export function Home(): React.ReactElement {
-  const { userId, isAdmin } = useAuthContext();
+  const { userId } = useAuthContext();
   const isMobile = useMediaQuery('(max-width: 48em)');
   // On mobile the background music bar hosts all controls (3 lines: credit,
   // transport, categories) — no dedicated tab needed.
@@ -37,7 +37,7 @@ export function Home(): React.ReactElement {
 
   if (isMobile) {
     return (
-      <BackgroundMusicProvider userId={userId} isAdmin={isAdmin}>
+      <BackgroundMusicProvider userId={userId}>
         <CreditFeed variant="mobile" />
         {/* Compact background music bar at the top on mobile, under the credits */}
         {backgroundMusicCompact}
@@ -93,7 +93,7 @@ export function Home(): React.ReactElement {
   }
 
   return (
-    <BackgroundMusicProvider userId={userId} isAdmin={isAdmin}>
+    <BackgroundMusicProvider userId={userId}>
       <div
         style={{
           height: contentHeight,

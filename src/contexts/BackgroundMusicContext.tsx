@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import type React from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
@@ -51,7 +51,6 @@ export function useBackgroundMusicContext(): BackgroundMusicContextValue | null 
 
 interface BackgroundMusicProviderProps {
   readonly userId?: string | null;
-  readonly isAdmin?: boolean;
   readonly children: React.ReactNode;
 }
 
@@ -263,6 +262,24 @@ export function BackgroundMusicProvider({
     [currentSound, isPlaying, sessionId, send, getCurrentTime]
   );
 
+  // Flattened helper (S3776): syncs playback from a peer status when the
+  // track is known and not already playing locally.
+  const syncFromStatus = useCallback(
+    (data: { filename?: string; timestamp?: number; currentTime?: number }) => {
+      if (!data.filename) {
+        return;
+      }
+      const sound = sounds.find((s) => s.filename === data.filename);
+      if (!sound || currentSound?.filename === data.filename) {
+        // Unknown track or already playing: ignore the sync request
+        return;
+      }
+      // Pass the currentTime from status to sync playback position
+      playSpecificSound(sound, adjustedStartTime(data.timestamp, data.currentTime)).catch(() => {});
+    },
+    [sounds, currentSound, playSpecificSound, adjustedStartTime]
+  );
+
   const handleStatusResponse = useCallback(
     (content: {
       statusType: string;
@@ -274,30 +291,17 @@ export function BackgroundMusicProvider({
         currentTime?: number;
       };
     }) => {
-      if (content.statusType === 'backgroundMusic' && content.statusData) {
-        if (content.statusData.isPlaying) {
-          if (content.statusData.filename) {
-            const sound = sounds.find((s) => s.filename === content.statusData.filename);
-            if (sound) {
-              // Only sync if we're not already playing this sound
-              const currentSoundFilename = currentSound?.filename;
-              if (currentSoundFilename !== content.statusData.filename) {
-                // Pass the currentTime from status to sync playback position
-                playSpecificSound(
-                  sound,
-                  adjustedStartTime(content.statusData.timestamp, content.statusData.currentTime)
-                ).catch(() => {});
-              } else {
-                // Already playing this sound, ignoring sync request
-              }
-            }
-          }
-        } else {
-          stop();
-        }
+      const data = content.statusData;
+      if (content.statusType !== 'backgroundMusic' || !data) {
+        return;
       }
+      if (!data.isPlaying) {
+        stop();
+        return;
+      }
+      syncFromStatus(data);
     },
-    [playSpecificSound, stop, sounds, currentSound, adjustedStartTime]
+    [stop, syncFromStatus]
   );
 
   // Check leader status when session changes or on initial load
@@ -400,7 +404,10 @@ export function BackgroundMusicProvider({
     [handleSetContext]
   );
 
-  const contexts = ['All', ...Array.from(new Set(sounds.flatMap((s) => bgScenes(s))))];
+  const contexts = useMemo(
+    () => ['All', ...Array.from(new Set(sounds.flatMap((s) => bgScenes(s))))],
+    [sounds]
+  );
 
   const countForCategory = useCallback(
     (category: BackgroundMusicCategory) =>
@@ -424,28 +431,54 @@ export function BackgroundMusicProvider({
     setAutoplayBlocked(false);
   }, [close]);
 
-  const value: BackgroundMusicContextValue = {
-    currentSound,
-    activeCategory,
-    isPlaying,
-    volume,
-    progress,
-    sounds,
-    autoplayBlocked,
-    modalOpened,
-    filterContext,
-    contexts,
-    handlePlayCategory,
-    handleTogglePlay,
-    handleStop,
-    handleNext,
-    handleVolumeChange,
-    handleSeek,
-    handleFilterContextChange,
-    countForCategory,
-    allowAudio,
-    dismissAutoplayModal,
-  };
+  // Memoized so the context value only changes when one of its inputs does
+  // (S6481) — otherwise every consumer re-renders on each provider render.
+  const value = useMemo<BackgroundMusicContextValue>(
+    () => ({
+      currentSound,
+      activeCategory,
+      isPlaying,
+      volume,
+      progress,
+      sounds,
+      autoplayBlocked,
+      modalOpened,
+      filterContext,
+      contexts,
+      handlePlayCategory,
+      handleTogglePlay,
+      handleStop,
+      handleNext,
+      handleVolumeChange,
+      handleSeek,
+      handleFilterContextChange,
+      countForCategory,
+      allowAudio,
+      dismissAutoplayModal,
+    }),
+    [
+      currentSound,
+      activeCategory,
+      isPlaying,
+      volume,
+      progress,
+      sounds,
+      autoplayBlocked,
+      modalOpened,
+      filterContext,
+      contexts,
+      handlePlayCategory,
+      handleTogglePlay,
+      handleStop,
+      handleNext,
+      handleVolumeChange,
+      handleSeek,
+      handleFilterContextChange,
+      countForCategory,
+      allowAudio,
+      dismissAutoplayModal,
+    ]
+  );
 
   return (
     <BackgroundMusicContext.Provider value={value}>

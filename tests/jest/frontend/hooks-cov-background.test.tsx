@@ -524,7 +524,7 @@ describe('useBackgroundMusic — playCategory / next / stop', () => {
     act(() => {
       result.current.next();
     });
-    expect(mockPlayerPlay.mock.calls.length).toBe(calls);
+    expect(mockPlayerPlay.mock.calls).toHaveLength(calls);
   });
 
   it('next() plays the following sound in the active category', async () => {

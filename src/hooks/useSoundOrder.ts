@@ -67,7 +67,7 @@ export function useSoundOrder<T>({
   useEffect(() => {
     if (userId) {
       queueMicrotask(() => {
-        loadSoundOrder();
+        loadSoundOrder().catch(() => {});
       });
     }
   }, [userId, loadSoundOrder]);
@@ -116,7 +116,7 @@ export function useSoundOrder<T>({
         const [movedItem] = newOrder.splice(fromIndex, 1);
         newOrder.splice(toIndex, 0, movedItem);
         // persist the final order once the server is involved
-        saveSoundOrder(newOrder);
+        saveSoundOrder(newOrder).catch(() => {});
         return newOrder;
       });
     },

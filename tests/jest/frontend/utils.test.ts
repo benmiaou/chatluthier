@@ -234,7 +234,7 @@ describe('Frontend utility modules', () => {
       localStorage.setItem('key2', 'value2');
       localStorage.clear();
 
-      expect(localStorage.length).toBe(0);
+      expect(localStorage).toHaveLength(0);
     });
   });
 
@@ -261,7 +261,7 @@ describe('Frontend utility modules', () => {
       const error = new Error('Test error');
 
       expect(error.message).toBe('Test error');
-      expect(error instanceof Error).toBe(true);
+      expect(error).toBeInstanceOf(Error);
     });
 
     it('should extract error message', () => {

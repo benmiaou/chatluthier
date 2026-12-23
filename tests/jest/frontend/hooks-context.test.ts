@@ -233,7 +233,7 @@ describe('Frontend Context and Custom Hooks', () => {
       const form = { title: '', description: '' };
       const errors = validateForm(form);
 
-      expect(Object.keys(errors).length).toBe(2);
+      expect(Object.keys(errors)).toHaveLength(2);
     });
 
     it('should handle form submission', async () => {

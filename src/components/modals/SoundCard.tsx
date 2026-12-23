@@ -56,8 +56,8 @@ function ContextBadges({ labels }: Readonly<{ labels: string[] }>): React.JSX.El
   }
   return (
     <Group gap="xs" wrap="wrap" align="center">
-      {labels.map((label, i) => (
-        <Badge key={i} size="xs" variant="light" color="gray">
+      {labels.map((label) => (
+        <Badge key={label} size="xs" variant="light" color="gray">
           {label}
         </Badge>
       ))}
@@ -78,6 +78,9 @@ function BackgroundTupleEditor({
         Background contexts
       </Text>
       {tuples.map(([intensity, ctx], i) => (
+        // NOSONAR S6479 — editable list of value tuples with no natural ID:
+        // inputs are fully controlled, so the index key is safe here and a
+        // content-based key would remount the input on every keystroke.
         <Group key={i} gap="xs" align="flex-end" wrap="nowrap">
           <Select
             data={BACKGROUND_INTENSITY_OPTIONS}
@@ -147,6 +150,45 @@ export function SoundCard({
   const isAdmin = mode === 'admin';
   const isBackground = category === 'background';
 
+  // Split from a nested ternary (S3358) and to keep SoundCard's cognitive
+  // complexity under the threshold (S3776).
+  const readOnlyBadges = isBackground ? (
+    <ContextBadges labels={backgroundTuples.map(([i, c]) => `${i}, ${c}`)} />
+  ) : (
+    <ContextBadges labels={contextBadges} />
+  );
+
+  const editingFields = (
+    <Stack gap="xs">
+      {isBackground ? (
+        <BackgroundTupleEditor tuples={backgroundTuples} onChange={onTuplesChange} />
+      ) : (
+        <ContextSelector value={contextBadges} onChange={onContextsChange} category={category} />
+      )}
+      {isAdmin && (
+        <>
+          <TextInput
+            placeholder="Credit (optional)"
+            value={credit}
+            onChange={(e) => onCreditChange(e.currentTarget.value)}
+            size="xs"
+            mt="xs"
+          />
+          {category === 'ambiance' && (
+            <FileInput
+              label="Upload image"
+              placeholder="Select image file"
+              accept="image/*"
+              onChange={onImageFileChange}
+              size="xs"
+              mt="xs"
+            />
+          )}
+        </>
+      )}
+    </Stack>
+  );
+
   return (
     <Stack
       gap="sm"
@@ -179,44 +221,7 @@ export function SoundCard({
         />
       </Group>
 
-      {isEditing ? (
-        <Stack gap="xs">
-          {isBackground ? (
-            <BackgroundTupleEditor tuples={backgroundTuples} onChange={onTuplesChange} />
-          ) : (
-            <ContextSelector
-              value={contextBadges}
-              onChange={onContextsChange}
-              category={category}
-            />
-          )}
-          {isAdmin && (
-            <>
-              <TextInput
-                placeholder="Credit (optional)"
-                value={credit}
-                onChange={(e) => onCreditChange(e.currentTarget.value)}
-                size="xs"
-                mt="xs"
-              />
-              {category === 'ambiance' && (
-                <FileInput
-                  label="Upload image"
-                  placeholder="Select image file"
-                  accept="image/*"
-                  onChange={onImageFileChange}
-                  size="xs"
-                  mt="xs"
-                />
-              )}
-            </>
-          )}
-        </Stack>
-      ) : isBackground ? (
-        <ContextBadges labels={backgroundTuples.map(([i, c]) => `${i}, ${c}`)} />
-      ) : (
-        <ContextBadges labels={contextBadges} />
-      )}
+      {isEditing ? editingFields : readOnlyBadges}
 
       <Group gap="xs" justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">

@@ -62,7 +62,7 @@ export function AmbianceSounds({
   useEffect(() => {
     if (userId) {
       queueMicrotask(() => {
-        loadPresets();
+        loadPresets().catch(() => {});
       });
     }
   }, [userId, loadPresets]);
@@ -93,7 +93,7 @@ export function AmbianceSounds({
     if (!presetName.trim()) {
       return;
     }
-    savePreset(presetName.trim());
+    savePreset(presetName.trim()).catch(() => {});
     setPresetName('');
   };
 

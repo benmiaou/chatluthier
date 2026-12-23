@@ -154,35 +154,43 @@ describe('creditFeed store', () => {
       return result.current[0].creditHtml;
     }
 
-    it('strips <script> tags', () => {
-      const html = reportAndGet('<p>ok</p><script>alert(1)</script>');
-      expect(html).not.toContain('<script');
-      expect(html).not.toContain('alert(1)');
-      expect(html).toContain('ok');
+    // Parameterized (S5976): one test covering the repeated sanitize scenarios
+    /* eslint-disable no-script-url -- sanitizer test fixtures, not executable URLs */
+    it.each([
+      {
+        name: 'strips <script> tags',
+        input: '<p>ok</p><script>alert(1)</script>',
+        absent: ['<script', 'alert(1)'],
+        present: ['ok'],
+      },
+      {
+        name: 'strips event handler attributes',
+        input: '<p>ok</p><img src=x onerror=alert(1)>',
+        absent: ['onerror', '<img'],
+        present: ['ok'],
+      },
+      {
+        name: 'strips javascript: URLs from links',
+        input: '<a href="javascript:alert(1)">click</a>',
+        absent: ['javascript:'],
+        present: ['click'],
+      },
+      {
+        name: 'strips iframes and objects',
+        input: '<p>ok</p><iframe src="https://evil.example"></iframe><object data="x"></object>',
+        absent: ['<iframe', '<object'],
+        present: ['ok'],
+      },
+    ])('$name', ({ input, absent, present }) => {
+      const html = reportAndGet(input);
+      for (const fragment of absent) {
+        expect(html).not.toContain(fragment);
+      }
+      for (const fragment of present) {
+        expect(html).toContain(fragment);
+      }
     });
-
-    it('strips event handler attributes', () => {
-      const html = reportAndGet('<p>ok</p><img src=x onerror=alert(1)>');
-      expect(html).not.toContain('onerror');
-      expect(html).not.toContain('<img');
-      expect(html).toContain('ok');
-    });
-
-    it('strips javascript: URLs from links', () => {
-      const html = reportAndGet('<a href="javascript:alert(1)">click</a>');
-      // eslint-disable-next-line no-script-url -- assertion on sanitized output
-      expect(html).not.toContain('javascript:');
-      expect(html).toContain('click');
-    });
-
-    it('strips iframes and objects', () => {
-      const html = reportAndGet(
-        '<p>ok</p><iframe src="https://evil.example"></iframe><object data="x"></object>'
-      );
-      expect(html).not.toContain('<iframe');
-      expect(html).not.toContain('<object');
-      expect(html).toContain('ok');
-    });
+    /* eslint-enable no-script-url */
 
     it('stores nothing when the sanitized credit is empty', () => {
       const { result } = renderHook(() => useCreditFeed());

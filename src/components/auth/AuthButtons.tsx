@@ -395,7 +395,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handleLogin();
+            handleLogin().catch(() => {});
           }
         }}
         closeOnClickOutside={false}
@@ -410,7 +410,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleLogin();
+                handleLogin().catch(() => {});
               }
             }}
           />
@@ -423,7 +423,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleLogin();
+                handleLogin().catch(() => {});
               }
             }}
           />
@@ -475,7 +475,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handleRegister();
+            handleRegister().catch(() => {});
           }
         }}
         closeOnClickOutside={false}
@@ -494,7 +494,7 @@ export function AuthButtons(): React.ReactElement {
             }
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(() => {});
               }
             }}
           />
@@ -512,7 +512,7 @@ export function AuthButtons(): React.ReactElement {
             }
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(() => {});
               }
             }}
           />
@@ -526,7 +526,7 @@ export function AuthButtons(): React.ReactElement {
             error={registerConfirmPassword && !passwordMatch ? 'Passwords do not match' : ''}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(() => {});
               }
             }}
           />
@@ -539,7 +539,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(() => {});
               }
             }}
           />
@@ -552,7 +552,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleRegister();
+                handleRegister().catch(() => {});
               }
             }}
           />
@@ -594,7 +594,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handleGetSecretQuestion();
+            handleGetSecretQuestion().catch(() => {});
           }
         }}
         closeOnClickOutside={false}
@@ -609,7 +609,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handleGetSecretQuestion();
+                handleGetSecretQuestion().catch(() => {});
               }
             }}
           />
@@ -639,7 +639,7 @@ export function AuthButtons(): React.ReactElement {
         centered
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            handlePasswordReset();
+            handlePasswordReset().catch(() => {});
           }
         }}
         closeOnClickOutside={false}
@@ -658,7 +658,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handlePasswordReset();
+                handlePasswordReset().catch(() => {});
               }
             }}
           />
@@ -671,7 +671,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handlePasswordReset();
+                handlePasswordReset().catch(() => {});
               }
             }}
           />
@@ -684,7 +684,7 @@ export function AuthButtons(): React.ReactElement {
             required
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                handlePasswordReset();
+                handlePasswordReset().catch(() => {});
               }
             }}
           />

@@ -56,7 +56,10 @@ export function parseRawContexts(contexts: unknown[]): [string, string][] {
       return [[String(c[0]), String(c[1])] as [string, string]];
     }
     if (typeof c === 'string') {
-      const m = /^\(([^,]+),\s*([^)]+)\)$/.exec(c);
+      // No `\s*` between the groups: two adjacent variable-length quantifiers
+      // caused super-linear backtracking (S8786). Whitespace is removed by the
+      // trim() calls below, so behaviour is unchanged.
+      const m = /^\(([^,]+),([^)]+)\)$/.exec(c);
       if (m) {
         return [[m[1].trim(), m[2].trim()] as [string, string]];
       }

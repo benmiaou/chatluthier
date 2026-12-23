@@ -77,7 +77,7 @@ export function ReviewRequestsModal({
   useEffect(() => {
     if (opened) {
       queueMicrotask(() => {
-        fetchRequests();
+        fetchRequests().catch(() => {});
       });
     }
   }, [opened, fetchRequests]);
@@ -97,11 +97,10 @@ export function ReviewRequestsModal({
 
   return (
     <Modal opened={opened} onClose={onClose} title="Sound Requests (Admin)" size="lg">
-      {loading ? (
-        <Loader />
-      ) : requests.length === 0 ? (
-        <Text c="dimmed">No pending requests.</Text>
-      ) : (
+      {/* Independent condition blocks instead of a nested ternary (S3358) */}
+      {loading && <Loader />}
+      {!loading && requests.length === 0 && <Text c="dimmed">No pending requests.</Text>}
+      {!loading && requests.length > 0 && (
         <Stack gap="sm">
           {requests.map((req) => (
             <Paper key={req.id} p="sm" withBorder radius="sm">

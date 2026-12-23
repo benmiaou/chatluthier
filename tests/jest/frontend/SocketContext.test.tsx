@@ -72,7 +72,7 @@ describe('SocketContext', () => {
 
   it('connects after the initial delay and reports connected on open', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     expect(result.current.connected).toBe(false);
     act(() => lastWs().simulateOpen());
     expect(result.current.connected).toBe(true);
@@ -81,7 +81,7 @@ describe('SocketContext', () => {
 
   it('subscribe() sends a subscribe message when the socket is open', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() => result.current.subscribe('session-42'));
     const msg = JSON.parse(lastWs().sent[0]);
@@ -92,7 +92,7 @@ describe('SocketContext', () => {
 
   it('subscribe() while connecting queues the id and sends it on open', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => result.current.subscribe('queued-session'));
     expect(lastWs().sent).toHaveLength(0);
     act(() => lastWs().simulateOpen());
@@ -103,14 +103,14 @@ describe('SocketContext', () => {
   it('joins from lastJoinId in localStorage on open', async () => {
     localStorage.setItem('lastJoinId', 'stored-session');
     setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     expect(JSON.parse(lastWs().sent[0])).toMatchObject({ type: 'subscribe', id: 'stored-session' });
   });
 
   it('handles "subscribed": sets session/participant, participants, cleans URL param', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -131,7 +131,7 @@ describe('SocketContext', () => {
 
   it('participantJoined / participantLeft update the participants list', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -154,7 +154,7 @@ describe('SocketContext', () => {
 
   it('updatePseudo message renames the participant and marks anonymous when null', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -172,7 +172,7 @@ describe('SocketContext', () => {
 
   it('routes every message to addMessageHandler subscribers and supports unsubscribe', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     const handler = jest.fn();
     const remove = result.current.addMessageHandler(handler);
@@ -189,7 +189,7 @@ describe('SocketContext', () => {
 
   it('ignores malformed JSON messages without crashing', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     const handler = jest.fn();
     result.current.addMessageHandler(handler);
@@ -200,7 +200,7 @@ describe('SocketContext', () => {
 
   it('send() only transmits when the socket is OPEN', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => result.current.send({ type: 'message', id: 'x' }));
     expect(lastWs().sent).toHaveLength(0); // still CONNECTING
     act(() => lastWs().simulateOpen());
@@ -210,7 +210,7 @@ describe('SocketContext', () => {
 
   it('disconnect() sends unsubscribe and clears session state', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -229,7 +229,7 @@ describe('SocketContext', () => {
 
   it('updatePseudo() sends updatePseudo over WS and updates local state', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -248,7 +248,7 @@ describe('SocketContext', () => {
 
   it('updatePseudo() is a no-op without a session', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() => result.current.updatePseudo('x'));
     expect(lastWs().sent).toHaveLength(0);
@@ -261,7 +261,7 @@ describe('SocketContext', () => {
       act(() => {
         jest.advanceTimersByTime(1500);
       });
-      expect(FakeWebSocket.instances.length).toBe(1);
+      expect(FakeWebSocket.instances).toHaveLength(1);
       act(() => lastWs().simulateOpen());
       expect(result.current.connected).toBe(true);
       act(() => lastWs().close());
@@ -270,7 +270,7 @@ describe('SocketContext', () => {
       act(() => {
         jest.advanceTimersByTime(5000);
       });
-      expect(FakeWebSocket.instances.length).toBe(2); // reconnected
+      expect(FakeWebSocket.instances).toHaveLength(2); // reconnected
     } finally {
       jest.useRealTimers();
     }
@@ -300,7 +300,7 @@ describe('SocketContext - remaining branches', () => {
       act(() => {
         jest.advanceTimersByTime(1500);
       });
-      expect(FakeWebSocket.instances.length).toBe(1);
+      expect(FakeWebSocket.instances).toHaveLength(1);
       act(() => lastWs().simulateOpen());
       expect(result.current.connected).toBe(true);
       act(() => {
@@ -319,7 +319,7 @@ describe('SocketContext - remaining branches', () => {
       act(() => {
         jest.advanceTimersByTime(1000);
       });
-      expect(FakeWebSocket.instances.length).toBe(1);
+      expect(FakeWebSocket.instances).toHaveLength(1);
       expect(lastWs().readyState).toBe(FakeWebSocket.CONNECTING);
       act(() => {
         jest.advanceTimersByTime(3000);
@@ -329,7 +329,7 @@ describe('SocketContext - remaining branches', () => {
       act(() => {
         jest.advanceTimersByTime(5000);
       });
-      expect(FakeWebSocket.instances.length).toBe(2);
+      expect(FakeWebSocket.instances).toHaveLength(2);
     } finally {
       jest.useRealTimers();
     }
@@ -337,7 +337,7 @@ describe('SocketContext - remaining branches', () => {
 
   it('reports a connection error and closes the socket on error', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() => {
       lastWs().onerror?.();
@@ -351,7 +351,7 @@ describe('SocketContext - remaining branches', () => {
   it('joins from the ?sessionId= URL param on open and cleans the URL after subscribed', async () => {
     window.history.replaceState({}, '', '/?sessionId=URLSESS');
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     const subscribeMsg = lastWs()
       .sent.map((s) => JSON.parse(s))
@@ -371,7 +371,7 @@ describe('SocketContext - remaining branches', () => {
 
   it('forwards pseudoUpdated window events to the server and local state', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -386,7 +386,7 @@ describe('SocketContext - remaining branches', () => {
     act(() => {
       window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: {} }));
     });
-    expect(lastWs().sent.length).toBe(sentBefore);
+    expect(lastWs().sent).toHaveLength(sentBefore);
     // set pseudo
     act(() => {
       window.dispatchEvent(new CustomEvent('pseudoUpdated', { detail: { pseudo: 'Bob' } }));
@@ -408,7 +408,7 @@ describe('SocketContext - remaining branches', () => {
   it('updatePseudo(null) clears localStorage while in a session', async () => {
     localStorage.setItem('userPseudo', 'Old');
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -437,7 +437,7 @@ describe('SocketContext - branch fallbacks', () => {
 
   async function openAndSubscribe(msg: Record<string, unknown> = {}) {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -478,7 +478,7 @@ describe('SocketContext - branch fallbacks', () => {
   it('keeps other URL params when cleaning ?sessionId= after subscribed', async () => {
     window.history.replaceState({}, '', '/?foo=bar&sessionId=URLSESS');
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -512,7 +512,7 @@ describe('SocketContext - branch fallbacks', () => {
     const result = await openAndSubscribe();
     const before = result.current.participants.length;
     act(() => lastWs().simulateMessage({ type: 'participantLeft' }));
-    expect(result.current.participants.length).toBe(before);
+    expect(result.current.participants).toHaveLength(before);
     act(() => lastWs().simulateMessage({ type: 'participantLeft', participantId: 'p2' }));
     expect(result.current.participants.find((p) => p.id === 'p2')).toBeUndefined();
   });
@@ -531,7 +531,7 @@ describe('SocketContext - branch fallbacks', () => {
 
   it('disconnect() without a session is a no-op on the wire', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() => result.current.disconnect());
     expect(lastWs().sent.filter((s) => s.includes('unsubscribe'))).toHaveLength(0);
@@ -597,7 +597,7 @@ describe('SocketContext — final branch coverage', () => {
       act(() => {
         jest.advanceTimersByTime(1500);
       });
-      expect(FakeWebSocket.instances.length).toBe(1);
+      expect(FakeWebSocket.instances).toHaveLength(1);
       // socket still CONNECTING: subscribed message must not trigger status requests
       act(() =>
         lastWs().simulateMessage({
@@ -616,7 +616,7 @@ describe('SocketContext — final branch coverage', () => {
 
   it('participantJoined without a pseudo stores null', async () => {
     const { result } = setup();
-    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1), { timeout: 3000 });
     act(() => lastWs().simulateOpen());
     act(() =>
       lastWs().simulateMessage({
@@ -637,7 +637,7 @@ describe('SocketContext — final branch coverage', () => {
       act(() => {
         jest.advanceTimersByTime(1500);
       });
-      expect(FakeWebSocket.instances.length).toBe(1);
+      expect(FakeWebSocket.instances).toHaveLength(1);
       // mark OPEN without firing onopen (so the timeout is not cleared)
       lastWs().readyState = FakeWebSocket.OPEN;
       act(() => {

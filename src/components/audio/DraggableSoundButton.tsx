@@ -7,7 +7,7 @@ import { useDraggableItem } from '../../hooks/useDraggableItem';
 function contextToHue(context: string): number {
   let hash = 0;
   for (let i = 0; i < context.length; i += 1) {
-    hash = (hash * 31 + context.charCodeAt(i)) % 360;
+    hash = (hash * 31 + (context.codePointAt(i) ?? 0)) % 360;
   }
   return Math.abs(hash);
 }

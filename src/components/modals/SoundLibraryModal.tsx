@@ -74,12 +74,15 @@ export function SoundLibraryModal({
   } = useEditSoundsBase({
     opened,
     initialCategory: category ?? 'ambiance',
-    buildFetchUrl: (cat) =>
-      isAdmin
-        ? `/${SOUNDS_TYPE[cat]}`
-        : userId
-          ? withQuery(ENDPOINT[cat], { userId })
-          : ENDPOINT[cat],
+    buildFetchUrl: (cat) => {
+      if (isAdmin) {
+        return `/${SOUNDS_TYPE[cat]}`;
+      }
+      if (userId) {
+        return withQuery(ENDPOINT[cat], { userId });
+      }
+      return ENDPOINT[cat];
+    },
     onSoundsLoaded: (_mapped, rawData) => {
       const images: Record<string, string> = {};
       const tuples: Record<string, [string, string][]> = {};
