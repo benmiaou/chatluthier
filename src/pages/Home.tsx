@@ -44,6 +44,13 @@ export function Home(): React.ReactElement {
         <Tabs
           defaultValue="ambiance"
           variant="pills"
+          // Keep every panel mounted with plain display:none. The default
+          // keepMountedMode="activity" wraps inactive panels in React
+          // <Activity mode="hidden">, which cleans up their useEffect on each
+          // tab switch — cutting playing sounds and reloading state on return.
+          // (Test env never uses Activity, which is why tests never caught it.)
+          keepMounted
+          keepMountedMode="display-none"
           style={{
             height: contentHeight,
             display: 'flex',

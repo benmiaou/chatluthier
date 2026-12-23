@@ -124,6 +124,25 @@ describe('Home page', () => {
       expect(screen.getByTestId('panel-session')).toBeVisible();
       expect(screen.getByTestId('panel-soundboard')).not.toBeVisible();
     });
+
+    it('keeps inactive panels mounted across tab switches (audio must not stop)', () => {
+      renderHome();
+      // Both panels mounted from the start
+      expect(screen.getByTestId('panel-soundboard')).toBeInTheDocument();
+      expect(screen.getByTestId('panel-ambiance')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Soundboard' }));
+      // The previously active panel stays mounted, only hidden — unmounting it
+      // would kill playing sounds and reset their state (keepMountedMode
+      // "display-none", not the default React Activity mode).
+      expect(screen.getByTestId('panel-ambiance')).toBeInTheDocument();
+      expect(screen.getByTestId('panel-ambiance')).not.toBeVisible();
+      expect(screen.getByTestId('panel-soundboard')).toBeVisible();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Ambiance' }));
+      expect(screen.getByTestId('panel-soundboard')).toBeInTheDocument();
+      expect(screen.getByTestId('panel-ambiance')).toBeVisible();
+    });
   });
 
   describe('anonymous user', () => {
