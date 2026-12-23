@@ -211,6 +211,23 @@ describe('SoundBar', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    it('pointercancel releases the drag without committing a volume change', () => {
+      const audio = makeAudio();
+      const { outer, onChange } = renderBar(makeBar({ audio }));
+      firePointer(outer, 'pointerdown', 50, 0);
+      firePointer(outer, 'pointermove', 75, 0); // horizontal lock, volume 0.75
+      expect(audio.volume).toBe(0.75);
+
+      // The browser takes over the gesture (native scroll): pointercancel fires
+      fireEvent(outer, new window.MouseEvent('pointercancel', { bubbles: true }));
+
+      // Further moves and the pointerup are ignored: nothing is committed
+      firePointer(outer, 'pointermove', 90, 0);
+      firePointer(outer, 'pointerup', 90, 0);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(audio.volume).toBe(0.75);
+    });
+
     it('vertical swipe (scroll) never changes the volume nor calls onChange', () => {
       const audio = makeAudio();
       const { outer, onChange } = renderBar(makeBar({ audio }));

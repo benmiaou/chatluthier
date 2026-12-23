@@ -3,6 +3,7 @@ import { Box, Text } from '@mantine/core';
 import { IconVolumeOff, IconGripVertical } from '@tabler/icons-react';
 import type { AmbianceBar } from '../../hooks/useAmbianceSounds';
 import { reportCredit } from '../../utils/creditFeed';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 const IMAGE_BASE = '/assets/images/backgrounds/';
 const FALLBACK =
@@ -63,7 +64,7 @@ export function SoundBar({
     if (audioElement) {
       audioElement.volume = vol;
       if (vol > 0 && audioElement.paused) {
-        audioElement.play().catch(() => {});
+        audioElement.play().catch(ignoreRejection);
       } else if (vol === 0) {
         audioElement.pause();
       }

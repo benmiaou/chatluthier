@@ -16,6 +16,11 @@ import type { Sound, BackgroundMusicCategory } from '../../../src/types/sound';
 import type { WsMessage } from '../../../src/contexts/SocketContext';
 import { SETTINGS } from '../../../src/constants/settings';
 import { BackgroundMusic } from '../../../src/components/audio/BackgroundMusic';
+import {
+  BackgroundMusicProvider,
+  useBackgroundMusicContext,
+  useRequiredBackgroundMusicContext,
+} from '../../../src/contexts/BackgroundMusicContext';
 
 // ---------------------------------------------------------------------------
 // Mock state (names must start with "mock" to be referenced in jest.mock factories)
@@ -184,7 +189,9 @@ interface RenderResult {
   rerenderUi: () => void;
 }
 
-function renderBg(props: { userId?: string | null; isAdmin?: boolean } = {}): RenderResult {
+function renderBg(
+  props: { userId?: string | null; isAdmin?: boolean; variant?: 'full' | 'compact' } = {}
+): RenderResult {
   const makeUi = (): ReactElement => (
     <MantineProvider>
       <BackgroundMusic {...props} />
@@ -800,6 +807,29 @@ describe('autoplay-blocked modal', () => {
     await act(async () => {});
   });
 
+  it('Allow Audio skips the interaction setup when the user already interacted', async () => {
+    setHook({ sounds: allSounds, currentSound: calmNature, isPlaying: false });
+    renderBg();
+
+    // First allow: sets userInteracted
+    act(() => {
+      mockAutoplayBlockedCb?.();
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow Audio' }));
+
+    // Close and reopen the modal, then allow again with userInteracted already true
+    fireEvent.click(screen.getByRole('button', { name: 'Not Now' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Playback Permission Required')).not.toBeInTheDocument()
+    );
+    act(() => {
+      mockAutoplayBlockedCb?.();
+    });
+    mockHookState.playSpecificSound.mockClear();
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow Audio' }));
+    expect(mockHookState.playSpecificSound).toHaveBeenCalledWith(calmNature);
+  });
+
   it('Allow Audio with no current sound does not play or claim leadership (currentSound guard)', async () => {
     setHook({ sounds: allSounds, currentSound: null, isPlaying: false });
     renderBg();
@@ -836,5 +866,133 @@ describe('hook wiring', () => {
       expect.any(Function),
       'sess-1'
     );
+  });
+});
+
+describe('compact mobile bar (3 lines)', () => {
+  beforeEach(() => {
+    mockMediaState.isMobile = true;
+  });
+
+  it('renders track + credit, transport controls, and categories without counts', () => {
+    setHook({ sounds: allSounds, currentSound: calmNature, isPlaying: false });
+    const { container } = renderBg({ variant: 'compact' });
+
+    // Bar uses the dedicated 3-line height
+    const box = container.querySelector('div') as HTMLElement;
+    expect(box.style.minHeight).toBe(`${SETTINGS.BACKGROUND_MUSIC_HEIGHT_MOBILE_BAR}px`);
+
+    // Line 1: track name and sanitized credit
+    expect(screen.getByText('Calm Nature')).toBeInTheDocument();
+    expect(container.textContent).toContain('Music by');
+    expect(container.textContent).not.toContain('alert(1)');
+
+    // Line 2: transport controls
+    expect(iconButton(container, 'player-play')).toBeInTheDocument();
+    expect(iconButton(container, 'player-stop')).toBeInTheDocument();
+    expect(iconButton(container, 'player-skip-forward')).toBeInTheDocument();
+
+    // Line 3: categories WITHOUT counts on mobile, plus the context selector
+    expect(screen.getByRole('button', { name: 'Calm' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dynamic' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Play Calm/ })).toBeNull();
+    expect(screen.getByLabelText('Context')).toBeInTheDocument();
+  });
+
+  it('shows the pause icon while playing and toggles playback', () => {
+    setHook({ sounds: allSounds, currentSound: calmNature, isPlaying: false });
+    const { container, rerenderUi } = renderBg({ variant: 'compact' });
+
+    fireEvent.click(iconButton(container, 'player-play'));
+    expect(mockHookState.resume).toHaveBeenCalledTimes(1);
+
+    setHook({ isPlaying: true });
+    rerenderUi();
+    fireEvent.click(iconButton(container, 'player-pause'));
+    expect(mockHookState.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the play button when no track is selected and nothing is playing', () => {
+    setHook({ sounds: allSounds, currentSound: null, isPlaying: false });
+    const { container } = renderBg({ variant: 'compact' });
+    expect(iconButton(container, 'player-play')).toBeDisabled();
+    expect(screen.getByText('No track')).toBeInTheDocument();
+  });
+
+  it('plays a category from the compact bar', async () => {
+    setHook({ sounds: allSounds, currentSound: null, isPlaying: false });
+    renderBg({ variant: 'compact' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dynamic' }));
+    await waitFor(() => expect(mockHookState.playCategory).toHaveBeenCalledWith('dynamic'));
+  });
+});
+
+describe('provider and context wiring', () => {
+  it('useRequiredBackgroundMusicContext throws outside a provider', () => {
+    function Bare() {
+      useRequiredBackgroundMusicContext();
+      return null;
+    }
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() =>
+        render(
+          <MantineProvider>
+            <Bare />
+          </MantineProvider>
+        )
+      ).toThrow('BackgroundMusic views must be mounted inside a BackgroundMusicProvider');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('BackgroundMusic uses the surrounding provider when one is mounted', () => {
+    setHook({ sounds: allSounds, currentSound: calmNature, isPlaying: false });
+    render(
+      <MantineProvider>
+        <BackgroundMusicProvider userId="user-42">
+          <BackgroundMusic variant="full" />
+        </BackgroundMusicProvider>
+      </MantineProvider>
+    );
+    expect(screen.getByText('Calm Nature')).toBeInTheDocument();
+  });
+
+  it('provider defaults userId to null when the prop is omitted', () => {
+    render(
+      <MantineProvider>
+        <BackgroundMusicProvider>
+          <BackgroundMusic variant="full" />
+        </BackgroundMusicProvider>
+      </MantineProvider>
+    );
+    expect(mockUseBackgroundMusic).toHaveBeenCalledWith(
+      null,
+      expect.any(Function),
+      expect.any(Function),
+      'sess-1'
+    );
+  });
+
+  it('togglePlay does nothing when no track is selected', () => {
+    setHook({ sounds: allSounds, currentSound: null, isPlaying: false });
+    let toggle: (() => void) | undefined;
+    function Probe() {
+      const ctx = useBackgroundMusicContext();
+      toggle = ctx?.handleTogglePlay;
+      return null;
+    }
+    render(
+      <MantineProvider>
+        <BackgroundMusicProvider userId="user-42">
+          <Probe />
+        </BackgroundMusicProvider>
+      </MantineProvider>
+    );
+    act(() => toggle?.());
+    expect(mockHookState.resume).not.toHaveBeenCalled();
+    expect(mockHookState.pause).not.toHaveBeenCalled();
   });
 });

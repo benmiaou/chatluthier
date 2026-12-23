@@ -469,3 +469,85 @@ describe('AmbianceSounds', () => {
     });
   });
 });
+
+describe('mobile layout (single-line controls)', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: query === '(max-width: 48em)',
+      media: query,
+      onchange: null,
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it('renders the compact controls and hides the count badge', () => {
+    mockAmbiance.bars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.allBars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.presets = { Evening: { 'rain.mp3': 0.8 } };
+    renderAmbiance('user-1');
+
+    expect(screen.getByPlaceholderText('Preset name')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save preset' })).toBeInTheDocument();
+    // Count badge is hidden on mobile (title already names the panel)
+    expect(screen.queryByText(/ambiance sounds?/)).toBeNull();
+  });
+
+  it('saves a preset from the compact controls', () => {
+    mockAmbiance.bars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.allBars = [makeBar(mockRain, 0.3)];
+    renderAmbiance('user-1');
+
+    fireEvent.change(screen.getByPlaceholderText('Preset name'), {
+      target: { value: 'My Preset' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save preset' }));
+    expect(mockAmbiance.savePreset).toHaveBeenCalledWith('My Preset');
+  });
+
+  it('resets from the compact controls', () => {
+    mockAmbiance.bars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.allBars = [makeBar(mockRain, 0.3)];
+    renderAmbiance('user-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(mockAmbiance.reset).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes the context filter, defaulting to All on null', () => {
+    mockAmbiance.bars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.allBars = [makeBar(mockRain, 0.3), makeBar(mockWind, 0)];
+    mockAmbiance.setContext.mockClear();
+    renderAmbiance('user-1');
+
+    fireEvent.change(screen.getByLabelText('Context'), { target: { value: 'Forest' } });
+    expect(mockAmbiance.setContext).toHaveBeenCalledWith('Forest');
+
+    fireEvent.change(screen.getByLabelText('Context'), { target: { value: '__null__' } });
+    expect(mockAmbiance.setContext).toHaveBeenCalledWith('All');
+  });
+
+  it('saves the preset on Enter and ignores other keys', () => {
+    mockAmbiance.bars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.allBars = [makeBar(mockRain, 0.3)];
+    mockAmbiance.savePreset.mockClear();
+    renderAmbiance('user-1');
+
+    const input = screen.getByPlaceholderText('Preset name');
+    fireEvent.change(input, { target: { value: 'Typed' } });
+    fireEvent.keyDown(input, { key: 'a' });
+    expect(mockAmbiance.savePreset).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mockAmbiance.savePreset).toHaveBeenCalledWith('Typed');
+  });
+});

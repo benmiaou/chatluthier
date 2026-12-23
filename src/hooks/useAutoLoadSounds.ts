@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 /**
  * Shared load lifecycle for sound-list hooks: load once on mount (or when the
@@ -10,12 +11,12 @@ export function useAutoLoadSounds(loadSounds: () => Promise<void>): void {
     const load = async () => {
       await loadSounds();
     };
-    load().catch(() => {});
+    load().catch(ignoreRejection);
   }, [loadSounds]);
 
   useEffect(() => {
     const handler = () => {
-      loadSounds().catch(() => {});
+      loadSounds().catch(ignoreRejection);
     };
     window.addEventListener('soundsUpdated', handler);
     return () => window.removeEventListener('soundsUpdated', handler);

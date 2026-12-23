@@ -6,6 +6,7 @@ import { handleError } from '../utils/logger';
 import { EP } from '../services/endpoints';
 import { fetchMergedSounds } from '../services/sounds';
 import { useAutoLoadSounds } from './useAutoLoadSounds';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 const ASSET_PREFIX = '/assets/background/';
 
@@ -89,7 +90,7 @@ export function useBackgroundMusic(
       setSounds(merged);
       precacheAudio(
         merged.filter((s) => s.filename).map((s) => `${ASSET_PREFIX}${s.filename}`)
-      ).catch(() => {});
+      ).catch(ignoreRejection);
     } catch (error) {
       handleError(error, 'useBackgroundMusic.loadSounds');
     }
@@ -168,9 +169,9 @@ export function useBackgroundMusic(
                     if (currentIndex >= 0) {
                       const nextIndex = (currentIndex + 1) % filtered.length;
                       const nextSound = filtered[nextIndex];
-                      playSpecificSoundRef.current?.(nextSound).catch(() => {});
+                      playSpecificSoundRef.current?.(nextSound).catch(ignoreRejection);
                     } else {
-                      playSpecificSoundRef.current?.(filtered[0]).catch(() => {});
+                      playSpecificSoundRef.current?.(filtered[0]).catch(ignoreRejection);
                     }
                   }
                 }
@@ -240,10 +241,10 @@ export function useBackgroundMusic(
                   const nextIndex = (currentIndex + 1) % filteredSounds.length;
                   const nextSound = filteredSounds[nextIndex];
                   setActiveCategory(originalCategory);
-                  playSpecificSoundRef.current?.(nextSound).catch(() => {});
+                  playSpecificSoundRef.current?.(nextSound).catch(ignoreRejection);
                 } else {
                   setActiveCategory(originalCategory);
-                  playSpecificSoundRef.current?.(filteredSounds[0]).catch(() => {});
+                  playSpecificSoundRef.current?.(filteredSounds[0]).catch(ignoreRejection);
                 }
               }
             }
@@ -274,7 +275,7 @@ export function useBackgroundMusic(
     }
     const currentIndex = filteredSounds.findIndex((s) => s.filename === currentSound?.filename);
     const nextIndex = (currentIndex + 1) % filteredSounds.length;
-    playSpecificSoundRef.current?.(filteredSounds[nextIndex]).catch(() => {});
+    playSpecificSoundRef.current?.(filteredSounds[nextIndex]).catch(ignoreRejection);
   }, [activeCategory, sounds, context, currentSound?.filename, playSpecificSoundRef]);
 
   const stop = useCallback(() => {
@@ -297,6 +298,8 @@ export function useBackgroundMusic(
       return;
     }
     const el = playerRef.current.getElement();
+    // istanbul ignore next -- split('/') always returns at least one element so
+    // pop() is defined; the ?? only satisfies the TypeScript signature.
     const loadedFile = decodeURIComponent(el.src.split('/').pop() ?? '');
     if (el.src && loadedFile === currentSound.filename) {
       // Same track already loaded: resume where we were (pause) or from the

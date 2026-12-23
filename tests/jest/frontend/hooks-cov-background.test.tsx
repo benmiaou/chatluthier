@@ -32,6 +32,7 @@ const mockPlayerElement: {
 };
 const mockPlayerPlay = jest.fn().mockResolvedValue(undefined);
 const mockPlayerStop = jest.fn();
+const mockPlayerPause = jest.fn();
 const mockPlayerSetVolume = jest.fn();
 const mockPrecacheAudio = jest.fn().mockResolvedValue(undefined);
 
@@ -40,7 +41,7 @@ jest.mock('../../../src/hooks/useAudioPlayer', () => ({
     play: mockPlayerPlay,
     stop: mockPlayerStop,
     setVolume: mockPlayerSetVolume,
-    pause: jest.fn(),
+    pause: mockPlayerPause,
     getElement: () => mockPlayerElement,
   })),
   precacheAudio: (...args: unknown[]) => mockPrecacheAudio(...args),
@@ -781,5 +782,104 @@ describe('useBackgroundMusic — remote playback (playReceived / stopReceived)',
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(cb).toHaveBeenCalledTimes(1); // not called again
+  });
+});
+
+describe('useBackgroundMusic — pause / resume', () => {
+  it('pause() pauses the player but keeps the current selection', async () => {
+    const { result } = await renderLoaded(null);
+    await act(async () => {
+      await result.current.playSpecificSound(soundA);
+    });
+    expect(result.current.isPlaying).toBe(true);
+
+    act(() => {
+      result.current.pause();
+    });
+
+    expect(mockPlayerPause).toHaveBeenCalledTimes(1);
+    expect(result.current.isPlaying).toBe(false);
+    expect(result.current.currentSound).toEqual(soundA);
+  });
+
+  it('resume() replays the loaded element when it matches the selection', async () => {
+    const { result } = await renderLoaded(null);
+    await act(async () => {
+      await result.current.playSpecificSound(soundA);
+    });
+    mockPlayerElement.src = '/assets/background/a.mp3';
+    act(() => {
+      result.current.pause();
+    });
+    mockPlayerElement.play.mockClear();
+
+    await act(async () => {
+      await result.current.resume();
+    });
+
+    expect(mockPlayerElement.play).toHaveBeenCalledTimes(1);
+    expect(result.current.isPlaying).toBe(true);
+    // No reload through player.play: still only the initial call
+    expect(mockPlayerPlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('resume() falls back to playSpecificSound when nothing is loaded', async () => {
+    const { result } = await renderLoaded(null);
+    await act(async () => {
+      await result.current.playSpecificSound(soundA);
+    });
+    mockPlayerElement.src = '';
+    mockPlayerPlay.mockClear();
+
+    await act(async () => {
+      await result.current.resume();
+    });
+
+    expect(mockPlayerPlay).toHaveBeenCalledTimes(1);
+    expect(mockPlayerPlay.mock.calls[0][0]).toBe('/assets/background/a.mp3');
+  });
+
+  it('resume() falls back when a different track is loaded', async () => {
+    const { result } = await renderLoaded(null);
+    await act(async () => {
+      await result.current.playSpecificSound(soundA);
+    });
+    mockPlayerElement.src = '/assets/background/other.mp3';
+    mockPlayerPlay.mockClear();
+
+    await act(async () => {
+      await result.current.resume();
+    });
+
+    expect(mockPlayerPlay).toHaveBeenCalledTimes(1);
+    expect(mockPlayerPlay.mock.calls[0][0]).toBe('/assets/background/a.mp3');
+  });
+
+  it('resume() does nothing without a current selection', async () => {
+    const { result } = await renderLoaded(null);
+    mockPlayerPlay.mockClear();
+
+    await act(async () => {
+      await result.current.resume();
+    });
+
+    expect(mockPlayerPlay).not.toHaveBeenCalled();
+    expect(result.current.isPlaying).toBe(false);
+  });
+
+  it('resume() reports the error and stays stopped when the element play fails', async () => {
+    const { result } = await renderLoaded(null);
+    await act(async () => {
+      await result.current.playSpecificSound(soundA);
+    });
+    mockPlayerElement.src = '/assets/background/a.mp3';
+    mockPlayerElement.play.mockRejectedValueOnce(new Error('decode failed'));
+
+    await act(async () => {
+      await result.current.resume();
+    });
+
+    expect(handleError).toHaveBeenCalledWith(expect.any(Error), 'useBackgroundMusic.resume');
+    expect(result.current.isPlaying).toBe(false);
   });
 });

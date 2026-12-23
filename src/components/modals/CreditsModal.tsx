@@ -5,6 +5,7 @@ import { EP } from '../../services/endpoints';
 import { IconMusic, IconCloud, IconSpeakerphone } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 interface CreditsModalProps {
   opened: boolean;
@@ -82,7 +83,7 @@ export function CreditsModal({ opened, onClose }: Readonly<CreditsModalProps>): 
       }
     };
 
-    fetchAll().catch(() => {});
+    fetchAll().catch(ignoreRejection);
   }, [opened]);
 
   const byCategory = credits.reduce<Record<string, CreditEntry[]>>(

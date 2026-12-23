@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { apiFetch } from '../services/api';
 import { EP, withQuery } from '../services/endpoints';
 import { handleError } from '../utils/logger';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 interface UseSoundOrderOptions<T> {
   /** backend soundType: 'ambianceSounds' | 'soundboard' | 'backgroundMusic' */
@@ -67,7 +68,7 @@ export function useSoundOrder<T>({
   useEffect(() => {
     if (userId) {
       queueMicrotask(() => {
-        loadSoundOrder().catch(() => {});
+        loadSoundOrder().catch(ignoreRejection);
       });
     }
   }, [userId, loadSoundOrder]);
@@ -116,7 +117,7 @@ export function useSoundOrder<T>({
         const [movedItem] = newOrder.splice(fromIndex, 1);
         newOrder.splice(toIndex, 0, movedItem);
         // persist the final order once the server is involved
-        saveSoundOrder(newOrder).catch(() => {});
+        saveSoundOrder(newOrder).catch(ignoreRejection);
         return newOrder;
       });
     },

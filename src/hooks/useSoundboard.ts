@@ -4,6 +4,7 @@ import { handleError } from '../utils/logger';
 import { EP } from '../services/endpoints';
 import { fetchMergedSounds } from '../services/sounds';
 import { useAutoLoadSounds } from './useAutoLoadSounds';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 const ASSET_PREFIX = '/assets/soundboard/';
 
@@ -42,7 +43,7 @@ export function useSoundboard(userId: string | null): {
       audio.onended = () => {
         activeAudiosRef.current = activeAudiosRef.current.filter((a) => a !== audio);
       };
-      audio.play().catch(() => {});
+      audio.play().catch(ignoreRejection);
     },
     [volume]
   );

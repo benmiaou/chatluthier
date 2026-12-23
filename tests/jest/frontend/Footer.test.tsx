@@ -3,6 +3,7 @@
  */
 
 import { render, screen, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { MantineProvider } from '@mantine/core';
 import { AppFooter } from '../../../src/components/layout/Footer';
 
@@ -50,5 +51,34 @@ describe('AppFooter', () => {
     expect(screen.getByText('credits-open')).toBeTruthy();
     fireEvent.click(screen.getByText('About'));
     expect(screen.getByText('about-open')).toBeTruthy();
+  });
+
+  describe('mobile layout', () => {
+    const originalMatchMedia = window.matchMedia;
+
+    beforeEach(() => {
+      window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+        matches: query === '(max-width: 48em)',
+        media: query,
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      }));
+    });
+
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+
+    it('renders all links on a single compact line', () => {
+      renderFooter();
+      expect(screen.getByText('Privacy Policy')).toBeInTheDocument();
+      expect(screen.getByText('Sound Credits')).toBeInTheDocument();
+      expect(screen.getByText('About')).toBeInTheDocument();
+      expect(screen.getByText('Support me')).toBeInTheDocument();
+    });
   });
 });

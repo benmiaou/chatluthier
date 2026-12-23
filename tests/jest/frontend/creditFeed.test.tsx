@@ -4,7 +4,10 @@
  * rendered by the CreditFeed component (desktop panel / mobile banner).
  */
 
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { MantineProvider } from '@mantine/core';
+import { CreditFeed } from '../../../src/components/layout/CreditFeed';
 import {
   reportCredit,
   clearCreditFeed,
@@ -214,5 +217,67 @@ describe('creditFeed store', () => {
       const html = reportAndGet(`<p>${'A'.repeat(10000)}</p>`);
       expect(html).toContain('A'.repeat(1000));
     });
+  });
+
+  it('purges expired entries on the 1s interval (default now argument)', () => {
+    jest.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useCreditFeed());
+      act(() => {
+        reportCredit('SoonExpired', 'credit');
+      });
+      expect(result.current).toHaveLength(1);
+      act(() => {
+        jest.advanceTimersByTime(CREDIT_ENTRY_TTL_MS + 1500);
+      });
+      expect(result.current).toHaveLength(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('CreditFeed component', () => {
+  beforeEach(() => {
+    clearCreditFeed();
+  });
+
+  function renderFeed(variant: 'desktop' | 'mobile') {
+    return render(
+      <MantineProvider>
+        <CreditFeed variant={variant} />
+      </MantineProvider>
+    );
+  }
+
+  it('desktop variant lists each entry with name and sanitized credit', () => {
+    act(() => {
+      reportCredit('Rain', 'Rain by Artist');
+      reportCredit('Wind', 'Wind by Composer');
+    });
+    renderFeed('desktop');
+    expect(screen.getByText('Credits')).toBeInTheDocument();
+    expect(screen.getByText('Rain')).toBeInTheDocument();
+    expect(screen.getByText('Wind')).toBeInTheDocument();
+  });
+
+  it('desktop variant shows the empty hint when there are no credits', () => {
+    renderFeed('desktop');
+    expect(screen.getByText('Credits of played sounds appear here.')).toBeInTheDocument();
+  });
+
+  it('mobile variant shows only the latest credit', () => {
+    act(() => {
+      reportCredit('Rain', 'Rain by Artist');
+      reportCredit('Wind', 'Wind by Composer');
+    });
+    renderFeed('mobile');
+    expect(screen.getByText('Wind')).toBeInTheDocument();
+    expect(screen.queryByText('Rain')).toBeNull();
+  });
+
+  it('mobile variant renders an empty banner when there are no credits', () => {
+    const { container } = renderFeed('mobile');
+    expect(container.querySelector('.credit-banner-mobile')).toHaveAttribute('data-empty', 'true');
   });
 });

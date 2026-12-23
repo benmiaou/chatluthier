@@ -7,6 +7,7 @@ import { useSocketContext, type WsMessage } from './SocketContext';
 import { dispatchSocketMessage } from '../utils/socketDispatch';
 import type { BackgroundMusicCategory, Sound } from '../types/sound';
 import { bgScenes, bgMatchesCategoryAndContext } from '../types/sound';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 /**
  * Single source of truth for background music playback.
@@ -47,6 +48,19 @@ const BackgroundMusicContext = createContext<BackgroundMusicContextValue | null>
 
 export function useBackgroundMusicContext(): BackgroundMusicContextValue | null {
   return useContext(BackgroundMusicContext);
+}
+
+/**
+ * Like useBackgroundMusicContext but throws when no provider is mounted.
+ * Views use this instead of defensive null checks: a missing provider is a
+ * programming error and should fail fast rather than silently render nothing.
+ */
+export function useRequiredBackgroundMusicContext(): BackgroundMusicContextValue {
+  const ctx = useContext(BackgroundMusicContext);
+  if (!ctx) {
+    throw new Error('BackgroundMusic views must be mounted inside a BackgroundMusicProvider');
+  }
+  return ctx;
 }
 
 interface BackgroundMusicProviderProps {
@@ -224,7 +238,7 @@ export function BackgroundMusicProvider({
             playSpecificSound(
               sound,
               adjustedStartTime(content.timestamp, content.currentTime)
-            ).catch(() => {});
+            ).catch(ignoreRejection);
           } else {
             // Already playing this sound, ignoring duplicate play request
           }
@@ -275,7 +289,9 @@ export function BackgroundMusicProvider({
         return;
       }
       // Pass the currentTime from status to sync playback position
-      playSpecificSound(sound, adjustedStartTime(data.timestamp, data.currentTime)).catch(() => {});
+      playSpecificSound(sound, adjustedStartTime(data.timestamp, data.currentTime)).catch(
+        ignoreRejection
+      );
     },
     [sounds, currentSound, playSpecificSound, adjustedStartTime]
   );
@@ -371,7 +387,7 @@ export function BackgroundMusicProvider({
     if (currentSound) {
       // Set as leader when playing background music
       setAsLeader();
-      resume().catch(() => {});
+      resume().catch(ignoreRejection);
     }
   }, [isPlaying, currentSound, pause, resume, userInteracted, setAsLeader]);
 
@@ -422,7 +438,7 @@ export function BackgroundMusicProvider({
     }
     if (currentSound) {
       setAsLeader();
-      playSpecificSound(currentSound).catch(() => {});
+      playSpecificSound(currentSound).catch(ignoreRejection);
     }
   }, [currentSound, playSpecificSound, userInteracted, setAsLeader]);
 

@@ -78,9 +78,7 @@ function BackgroundTupleEditor({
         Background contexts
       </Text>
       {tuples.map(([intensity, ctx], i) => (
-        // NOSONAR S6479 — editable list of value tuples with no natural ID:
-        // inputs are fully controlled, so the index key is safe here and a
-        // content-based key would remount the input on every keystroke.
+        // NOSONAR — index key is safe here: fully controlled inputs, no natural ID; a content key would remount the input on every keystroke
         <Group key={i} gap="xs" align="flex-end" wrap="nowrap">
           <Select
             data={BACKGROUND_INTENSITY_OPTIONS}

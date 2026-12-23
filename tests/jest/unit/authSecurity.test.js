@@ -266,4 +266,38 @@ describe('httpRateLimiter', () => {
     }
     expect(next).toHaveBeenCalledTimes(5);
   });
+
+  it('falls back to socket remoteAddress then unknown when ip is missing', () => {
+    const limiter = createRateLimiter({ windowMs: 60_000, max: 1 });
+    const next = jest.fn();
+
+    // No ip, socket.remoteAddress present: used as the key
+    limiter({ socket: { remoteAddress: '192.168.1.1' } }, createMockResponse(), next);
+    const blocked = createMockResponse();
+    limiter({ socket: { remoteAddress: '192.168.1.1' } }, blocked, next);
+    expect(blocked.statusCode).toBe(429);
+
+    // No ip and no socket at all: 'unknown' key
+    limiter({}, createMockResponse(), next);
+    const blockedUnknown = createMockResponse();
+    limiter({}, blockedUnknown, next);
+    expect(blockedUnknown.statusCode).toBe(429);
+  });
+
+  it('sweeper keeps entries that are still fresh', () => {
+    jest.useFakeTimers();
+    try {
+      const limiter = createRateLimiter({ windowMs: 1000, max: 5 });
+      const next = jest.fn();
+      jest.advanceTimersByTime(999);
+      limiter(mockReq('10.0.0.1'), createMockResponse(), next); // hit at t=999
+      jest.advanceTimersByTime(1); // t=1000: sweeper runs, hit is 1ms old -> kept
+
+      const res = createMockResponse();
+      limiter(mockReq('10.0.0.1'), res, next);
+      expect(res.statusCode).toBe(200);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

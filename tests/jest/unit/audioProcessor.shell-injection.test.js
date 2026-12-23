@@ -26,6 +26,27 @@ describe('audioProcessor - no shell interpolation (regression)', () => {
     expect(execSync).not.toHaveBeenCalled();
   });
 
+  it('falls back to ffmpeg when FFMPEG_PATH is not set', () => {
+    const saved = process.env.FFMPEG_PATH;
+    delete process.env.FFMPEG_PATH;
+    try {
+      jest.isolateModules(() => {
+        // The module loads dotenv itself; mock it so the .env cannot restore
+        // FFMPEG_PATH inside the isolated registry.
+        jest.doMock('dotenv', () => ({ config: jest.fn() }));
+        const fresh = require('../../../srv/utils/audioProcessor');
+        execFileSync.mockClear();
+        fresh.checkFFmpegAvailable();
+        expect(execFileSync).toHaveBeenCalledWith('ffmpeg', ['-version'], expect.anything());
+      });
+    } finally {
+      if (saved !== undefined) {
+        process.env.FFMPEG_PATH = saved;
+      }
+      jest.dontMock('dotenv');
+    }
+  });
+
   it('passes file paths as execFileSync arguments, not in a command string', async () => {
     const evilName = '$(rm -rf ~) `whoami` "quoted".mp3';
     await audioProcessor.normalizeAudio(`/tmp/uploads/${evilName}`, '/tmp/out.mp3');

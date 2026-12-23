@@ -286,4 +286,14 @@ describe('Frontend utility modules', () => {
       expect(error.status).toBe(0);
     });
   });
+
+  describe('ignoreRejection', () => {
+    it('swallows rejections when used as a catch handler', async () => {
+      const { ignoreRejection } = await import('../../../src/utils/ignoreRejection');
+      await expect(
+        Promise.reject(new Error('boom')).catch(ignoreRejection)
+      ).resolves.toBeUndefined();
+      expect(() => ignoreRejection()).not.toThrow();
+    });
+  });
 });

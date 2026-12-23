@@ -757,4 +757,16 @@ describe('AuthButtons', () => {
       expect(mockAuth.signOut).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('honeypot field', () => {
+    it('tracks the hidden email input used to trap bots', async () => {
+      renderButtons();
+      await openRegisterModal();
+
+      const honeypot = document.querySelector('input[aria-hidden="true"]') as HTMLInputElement;
+      expect(honeypot).toBeInTheDocument();
+      fireEvent.change(honeypot, { target: { value: 'bot@example.com' } });
+      expect(honeypot.value).toBe('bot@example.com');
+    });
+  });
 });

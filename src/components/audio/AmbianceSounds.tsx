@@ -11,6 +11,7 @@ import { dispatchSocketMessage } from '../../utils/socketDispatch';
 import { reportCredit } from '../../utils/creditFeed';
 import { CustomCombobox } from './CustomCombobox';
 import { DraggableSoundBar } from './DraggableSoundBar';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 interface AmbianceSoundsProps {
   userId?: string | null;
@@ -62,7 +63,7 @@ export function AmbianceSounds({
   useEffect(() => {
     if (userId) {
       queueMicrotask(() => {
-        loadPresets().catch(() => {});
+        loadPresets().catch(ignoreRejection);
       });
     }
   }, [userId, loadPresets]);
@@ -93,7 +94,7 @@ export function AmbianceSounds({
     if (!presetName.trim()) {
       return;
     }
-    savePreset(presetName.trim()).catch(() => {});
+    savePreset(presetName.trim()).catch(ignoreRejection);
     setPresetName('');
   };
 

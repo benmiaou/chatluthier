@@ -11,6 +11,7 @@ import React from 'react';
 import { handleError } from '../utils/logger';
 import { apiFetch, ApiError } from '../services/api';
 import { EP } from '../services/endpoints';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 interface AuthState {
   isSignedIn: boolean;
@@ -141,7 +142,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>): R
 
     // Add a small delay to ensure page is fully loaded before checking session
     const sessionTimeout = setTimeout(() => {
-      checkSession().catch(() => {});
+      checkSession().catch(ignoreRejection);
     }, 1000); // 500ms delay
 
     return () => {

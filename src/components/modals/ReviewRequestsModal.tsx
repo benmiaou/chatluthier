@@ -21,6 +21,7 @@ import { apiFetch } from '../../services/api';
 import { EP } from '../../services/endpoints';
 import { CATEGORY_LABELS } from './editSoundsShared';
 import type { SoundCategory } from '../../types/sound';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 // Backend stores: { id, category, file, contexts, created_at, status, etc. }
 interface SoundRequest {
@@ -77,7 +78,7 @@ export function ReviewRequestsModal({
   useEffect(() => {
     if (opened) {
       queueMicrotask(() => {
-        fetchRequests().catch(() => {});
+        fetchRequests().catch(ignoreRejection);
       });
     }
   }, [opened, fetchRequests]);

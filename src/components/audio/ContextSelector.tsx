@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { MultiSelect } from '@mantine/core';
 import { apiFetch } from '../../services/api';
 import { EP, withQuery } from '../../services/endpoints';
+import { ignoreRejection } from '../../utils/ignoreRejection';
 
 interface ContextSelectorProps {
   readonly value: string[];
@@ -42,7 +43,7 @@ export function ContextSelector({
       }
     };
 
-    fetchContexts().catch(() => {});
+    fetchContexts().catch(ignoreRejection);
   }, [safeCategory]);
 
   // All known contexts (from server + user + already selected), deduplicated

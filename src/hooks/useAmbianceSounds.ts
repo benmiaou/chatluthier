@@ -6,6 +6,7 @@ import { apiFetch } from '../services/api';
 import { EP, withQuery } from '../services/endpoints';
 import { fetchMergedSounds } from '../services/sounds';
 import { useAutoLoadSounds } from './useAutoLoadSounds';
+import { ignoreRejection } from '../utils/ignoreRejection';
 
 const ASSET_PREFIX = '/assets/ambiance/';
 
@@ -70,7 +71,7 @@ export function useAmbianceSounds(userId: string | null): AmbianceSoundsHook {
         if (error.name === 'NotAllowedError') {
           setTimeout(() => {
             if (bar.audio.paused && bar.audio.volume > 0) {
-              bar.audio.play().catch(() => {});
+              bar.audio.play().catch(ignoreRejection);
             }
           }, 100);
         }

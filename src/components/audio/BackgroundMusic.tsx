@@ -26,6 +26,7 @@ import { sanitizeCreditHtml } from '../../utils/sanitizeHtml';
 import {
   BackgroundMusicProvider,
   useBackgroundMusicContext,
+  useRequiredBackgroundMusicContext,
 } from '../../contexts/BackgroundMusicContext';
 
 interface BackgroundMusicProps {
@@ -51,10 +52,7 @@ function PlayPauseButton({
   iconSize,
   actionSize,
 }: Readonly<{ iconSize: number; actionSize: 'sm' | 'md' }>): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { currentSound, isPlaying, handleTogglePlay } = ctx;
   return (
     <ActionIcon
@@ -70,10 +68,7 @@ function PlayPauseButton({
 }
 
 function TransportButtons({ iconSize }: Readonly<{ iconSize: number }>): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { isPlaying, handleStop, handleNext } = ctx;
   return (
     <>
@@ -89,10 +84,7 @@ function TransportButtons({ iconSize }: Readonly<{ iconSize: number }>): React.J
 }
 
 function ProgressBar(): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { progress, handleSeek } = ctx;
   return (
     <Box
@@ -106,10 +98,7 @@ function ProgressBar(): React.JSX.Element {
 }
 
 function VolumeControl({ width }: Readonly<{ width: number }>): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { volume, handleVolumeChange } = ctx;
   return (
     <Group gap={4} wrap="nowrap">
@@ -128,10 +117,7 @@ function VolumeControl({ width }: Readonly<{ width: number }>): React.JSX.Elemen
 }
 
 function CategoryButtons({ withCounts }: Readonly<{ withCounts: boolean }>): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { activeCategory, handlePlayCategory, countForCategory } = ctx;
   return (
     <>
@@ -152,10 +138,7 @@ function CategoryButtons({ withCounts }: Readonly<{ withCounts: boolean }>): Rea
 }
 
 function ContextFilter(): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { filterContext, contexts, handleFilterContextChange } = ctx;
   return (
     <CustomCombobox
@@ -170,10 +153,7 @@ function ContextFilter(): React.JSX.Element {
 
 /** Mobile bar: 3 lines — track credit / transport / categories+context. */
 function CompactBar(): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { currentSound } = ctx;
   return (
     <Box
@@ -231,10 +211,7 @@ function CompactBar(): React.JSX.Element {
 }
 
 function EqualizerAvatar({ size }: Readonly<{ size: 'sm' | 'md' }>): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
-  if (!ctx) {
-    return <></>;
-  }
+  const ctx = useRequiredBackgroundMusicContext();
   const { isPlaying, currentSound } = ctx;
   return (
     <Avatar radius="md" size={size}>
@@ -254,11 +231,8 @@ function EqualizerAvatar({ size }: Readonly<{ size: 'sm' | 'md' }>): React.JSX.E
 }
 
 function TrackInfo(): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
+  const ctx = useRequiredBackgroundMusicContext();
   const isMobile = useMediaQuery('(max-width: 48em)');
-  if (!ctx) {
-    return <></>;
-  }
   const { currentSound } = ctx;
   return (
     <Group gap="xs" align="flex-start" wrap="nowrap">
@@ -282,11 +256,8 @@ function TrackInfo(): React.JSX.Element {
 }
 
 function FullTransport(): React.JSX.Element {
-  const ctx = useBackgroundMusicContext();
+  const ctx = useRequiredBackgroundMusicContext();
   const isMobile = useMediaQuery('(max-width: 48em)');
-  if (!ctx) {
-    return <></>;
-  }
   const { isPlaying, handleStop, handleNext, progress, handleSeek, volume, handleVolumeChange } =
     ctx;
   const iconSize = isMobile ? 16 : 18;

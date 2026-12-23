@@ -328,6 +328,30 @@ describe('authController cov100 - 500 catch blocks', () => {
     expect(res.body).toEqual({ error: 'Password reset failed' });
   });
 
+  it('requestPasswordReset rejects a too-short new password before hitting the db', async () => {
+    const req = createMockRequest({
+      body: { pseudo: 'tester', secretAnswer: 'blue', newPassword: 'short' },
+    });
+    const res = createMockResponse();
+
+    await authController.requestPasswordReset(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: 'New password must be 8-72 characters' });
+  });
+
+  it('requestPasswordReset rejects a too-short secret answer before hitting the db', async () => {
+    const req = createMockRequest({
+      body: { pseudo: 'tester', secretAnswer: 'x', newPassword: 'newpass123' },
+    });
+    const res = createMockResponse();
+
+    await authController.requestPasswordReset(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: 'Secret answer must be 2-200 characters' });
+  });
+
   it('getSecretQuestion returns 500 when the db throws', async () => {
     db.queryOne = jest.fn().mockRejectedValue(new Error('db down'));
     const req = createMockRequest({ body: { pseudo: 'x' } });
