@@ -20,7 +20,9 @@ export function AppLayout({ children }: Readonly<AppLayoutProps>): React.ReactEl
       header={{ height: SETTINGS.HEADER_HEIGHT }}
       footer={{ height: SETTINGS.FOOTER_HEIGHT }}
       padding={0}
-      h="100vh"
+      /* dvh (dynamic viewport) instead of vh: on mobile 100vh includes the
+         browser address bar, which pushed the bottom tab bar off-screen */
+      h="100dvh"
     >
       <AppShell.Header>
         <AppHeader />

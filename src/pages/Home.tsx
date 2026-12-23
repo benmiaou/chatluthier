@@ -21,7 +21,9 @@ export function Home(): React.ReactElement {
   // On mobile the credit banner height is always reserved between the top bar
   // and the tabs, so the layout never jumps when a credit appears/disappears.
   const reservedHeight = isMobile ? SETTINGS.CREDIT_BANNER_HEIGHT_MOBILE : 0;
-  const contentHeight = `calc(100vh - ${SETTINGS.HEADER_HEIGHT}px - ${SETTINGS.FOOTER_HEIGHT}px - ${bgMusicHeight}px - ${reservedHeight}px)`;
+  // dvh instead of vh: on mobile 100vh includes the browser address bar,
+  // which made the layout overflow and hid the bottom tab bar
+  const contentHeight = `calc(100dvh - ${SETTINGS.HEADER_HEIGHT}px - ${SETTINGS.FOOTER_HEIGHT}px - ${bgMusicHeight}px - ${reservedHeight}px)`;
 
   // Panels shared by the mobile (tabs) and desktop (grid) layouts
   const soundboard = <Soundboard userId={userId} />;
