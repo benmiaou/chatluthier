@@ -89,14 +89,16 @@ describe('Home page', () => {
   describe('mobile layout', () => {
     beforeEach(() => setViewport(true));
 
-    it('renders three tabs and shows the ambiance panel by default', () => {
+    it('renders four tabs and shows the ambiance panel by default', () => {
       renderHome();
       expect(screen.getByRole('tab', { name: 'Soundboard' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Ambiance' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Session' })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: 'Background Music' })).toBeTruthy();
       expect(screen.getByTestId('panel-ambiance')).toBeVisible();
       expect(screen.getByTestId('panel-soundboard')).not.toBeVisible();
-      expect(screen.getByTestId('panel-bgmusic')).toBeTruthy();
+      // Two instances on mobile: compact bar at the bottom + full panel in the Background tab
+      expect(screen.getAllByTestId('panel-bgmusic')).toHaveLength(2);
     });
 
     it('switches panels when a tab is clicked', () => {
