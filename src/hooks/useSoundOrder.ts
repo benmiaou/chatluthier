@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { apiFetch } from '../services/api';
 import { EP, withQuery } from '../services/endpoints';
@@ -47,23 +47,35 @@ export function useSoundOrder<T>({
 
   const [soundOrder, setSoundOrder] = useState<string[]>(filenames);
 
+  // Callers pass inline `getFilename` closures and freshly filtered `items` arrays
+  // whose identity changes on every render. Keying the load effect on those
+  // identities would re-fetch the order on every render and wipe the optimistic
+  // drag reordering, so the effect keys on the filenames *content* and the
+  // callbacks read the latest filenames through a ref.
+  const filenamesKey = filenames.join('\u0000');
+  const filenamesRef = useRef(filenames);
+  useEffect(() => {
+    filenamesRef.current = filenames;
+  });
+
   const loadSoundOrder = useCallback(async () => {
     if (!userId) {
       return;
     }
+    const currentFilenames = filenamesRef.current;
     try {
       const data = await apiFetch<{ order?: string[] }>(
         withQuery(EP.getSoundOrder, { userId, soundType })
       );
       const loadedOrder = data.order || [];
       // keep only filenames that still exist, fallback to current order
-      const validOrder = loadedOrder.filter((filename) => filenames.includes(filename));
-      setSoundOrder(validOrder.length > 0 ? validOrder : filenames);
+      const validOrder = loadedOrder.filter((filename) => currentFilenames.includes(filename));
+      setSoundOrder(validOrder.length > 0 ? validOrder : currentFilenames);
     } catch (error) {
       handleError(error, `${context}.loadSoundOrder`);
-      setSoundOrder(filenames);
+      setSoundOrder(currentFilenames);
     }
-  }, [userId, soundType, filenames, context]);
+  }, [userId, soundType, context]);
 
   useEffect(() => {
     if (userId) {
@@ -71,7 +83,7 @@ export function useSoundOrder<T>({
         loadSoundOrder().catch(ignoreRejection);
       });
     }
-  }, [userId, loadSoundOrder]);
+  }, [userId, loadSoundOrder, filenamesKey]);
 
   const saveSoundOrder = useCallback(
     async (newOrder: string[]) => {

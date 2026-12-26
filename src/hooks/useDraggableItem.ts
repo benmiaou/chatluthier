@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 
 interface DroppedOnResult {
@@ -51,14 +51,29 @@ export function useDraggableItem(
     }),
   });
 
-  const combinedRef = (node: HTMLDivElement | null) => {
-    drop(node);
-    ref.current = node;
-  };
+  // React 19 + react-dnd 16: callback refs must be stable across renders.
+  // Unstable refs make React 19 detach/reattach on every render, which
+  // disconnects the dnd connectors mid-drag (react-dnd issue #3649).
+  // The `if (node)` guard also ensures the callback never returns a value,
+  // which React 19 would otherwise treat as a ref cleanup function.
+  const combinedRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) {
+        drop(node);
+        ref.current = node;
+      }
+    },
+    [drop]
+  );
 
-  const dragHandleRef = (node: HTMLDivElement | null) => {
-    drag(node);
-  };
+  const dragHandleRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) {
+        drag(node);
+      }
+    },
+    [drag]
+  );
 
   return { isDragging, dragHandleRef, combinedRef };
 }
