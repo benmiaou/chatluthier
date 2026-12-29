@@ -870,7 +870,7 @@ describe('soundController cov100 (ffmpeg disabled)', () => {
         res
       );
       expect(res.statusCode).toBe(200);
-      expect(res.body).toBe('Preset saved successfully');
+      expect(res.body).toEqual({ success: true, message: 'Preset saved successfully' });
       const insert = db.execute.mock.calls.find(([sql]) =>
         sql.includes('INSERT INTO user_presets')
       );
@@ -1095,7 +1095,7 @@ describe('soundController cov100 (ffmpeg disabled)', () => {
           res
         );
         expect(res.statusCode).toBe(200);
-        expect(res.body).toBe('Sound order saved successfully');
+        expect(res.body).toEqual({ success: true, message: 'Sound order saved successfully' });
         const insert = db.execute.mock.calls.find(([sql]) =>
           sql.includes('INSERT INTO user_sound_orders')
         );

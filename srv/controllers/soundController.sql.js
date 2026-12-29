@@ -601,7 +601,7 @@ async function savePreset(req, res) {
       }
 
       await db.commit();
-      res.send('Preset saved successfully');
+      res.json({ success: true, message: 'Preset saved successfully' });
     } catch (error) {
       await db.rollback();
       logger.error('Error saving preset:', error);
@@ -790,7 +790,7 @@ async function saveSoundOrderV2(req, res) {
       }
 
       logger.debug('Successfully saved sound order');
-      res.send('Sound order saved successfully');
+      res.json({ success: true, message: 'Sound order saved successfully' });
     } catch (error) {
       logger.error('Failed to save sound order:', error);
       res.status(500).send(`Failed to save sound order: ${error.message}`);
